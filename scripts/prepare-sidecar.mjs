@@ -23,10 +23,24 @@
  * نه می‌تواند با راحتی به‌روز شود؛ یک artifact نسخه‌بندی‌شده همان کار را
  * می‌کند و ریپو سبک می‌ماند.
  *
+ * حالت `--stub` (برای CI):
+ *   Tauri در build.rs بررسی می‌کند که هر مسیرِ externalBin/resources وجود
+ *   داشته باشد، حتی برای `cargo check`. باینری واقعی ۸۰ مگابایتی را برای
+ *   یک type-check نمی‌خواهیم دانلود کنیم، پس فایل‌های خالی با همان نام‌ها
+ *   ساخته می‌شوند. این فایل‌ها فقط برای عبور از بررسی مسیر هستند و هرگز
+ *   نباید در بسته‌بندی استفاده شوند.
+ *
  * خروج: 0 اگر sidecar آماده شد، 1 اگر نه (با پیام واضح برای skip در CI).
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -82,6 +96,39 @@ function collectFrom(dir, label) {
 }
 
 mkdirSync(dest, { recursive: true });
+
+// فایل‌هایی که tauri.conf.json (externalBin + resources) به آن‌ها اشاره می‌کند.
+// نام sidecar شامل target triple است، پس از host خودِ rustc درمی‌آید.
+const STUB_FILES = ["xray.exe", "veloce-native-host.exe"];
+
+function currentTargetTriple() {
+  try {
+    const out = execFileSync("rustc", ["-vV"], { encoding: "utf8" });
+    const host = out.split("\n").find((l) => l.startsWith("host:"));
+    return host ? host.split(":")[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+if (process.argv.includes("--stub")) {
+  const triple = currentTargetTriple();
+  if (!triple) fail("rustc not found — cannot determine the sidecar target triple");
+
+  const ext = triple.includes("windows") ? ".exe" : "";
+  const stubs = [`backend-${triple}${ext}`, ...STUB_FILES];
+  for (const name of stubs) {
+    const path = join(dest, name);
+    if (existsSync(path)) {
+      console.log(`  · ${name} already present, left as is`);
+      continue;
+    }
+    writeFileSync(path, "");
+    console.log(`  · ${name} (empty stub)`);
+  }
+  console.log("✅ stub sidecar created — cargo check only, do not package this");
+  process.exit(0);
+}
 
 const url = (process.env.VELOCE_SIDECAR_ARTIFACT || "").trim();
 const localDir = (process.env.VELOCE_SIDECAR_DIR || "").trim();

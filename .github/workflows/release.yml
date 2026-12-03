@@ -85,6 +85,11 @@ jobs:
     name: Linux (deb + AppImage)
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    # The proxy layer is Windows-only (win_proxy in main.rs), so a Linux
+    # build cannot tunnel and the sidecar artifact is a Windows .exe. Publishing
+    # it as a release asset would hand users an installer that silently does
+    # nothing, so this job builds and can fail without blocking the release.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -108,9 +113,12 @@ jobs:
 
       - run: npm ci
 
-      # لایه‌ی پروکسی فعلاً فقط ویندوز است (win_proxy در main.rs)؛ بیلد
-      # انجام می‌شود تا بسته‌بندی و سینتکس سالم بماند.
       - run: npm run build:ext
+
+      # Stub paths so build.rs is satisfied; bundling an empty sidecar is
+      # harmless because these packages are not attached to the release.
+      - name: Stub sidecar paths
+        run: node scripts/prepare-sidecar.mjs --stub
 
       - run: npm run build:desktop
 
@@ -171,7 +179,7 @@ jobs:
   github-release:
     name: Attach assets to release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, extension]
+    needs: [windows, extension]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -206,8 +214,6 @@ jobs:
           files: |
             dist/*.msi
             dist/*-setup.exe
-            dist/*.deb
-            dist/*.AppImage
             dist/veloce-extension.zip
             dist/SHA256SUMS.txt
           generate_release_notes: true
