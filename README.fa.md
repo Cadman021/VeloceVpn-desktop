@@ -273,16 +273,30 @@ jobهای ویندوز و لینوکس برای ساخت نصب‌کننده‌�
    ```
 
 ۲. سه فایل **`backend-*.exe`، `xray.exe` و `veloce-native-host.exe`** را با هم zip
-   کن و جایی با HTTPS در دسترس بگذار (ریلیز خصوصی، S3 یا هر هاست استاتیک).
+   کن و به‌عنوان asset یک ریلیز با تگ `sidecar-v<version>` آپلود کن. این‌طور یک
+   آدرس HTTPS پایدار داری و به سکرت اضافه‌ای هم نیاز نیست:
+
+   ```powershell
+   Compress-Archive -Path backend-x86_64-pc-windows-msvc.exe,xray.exe,veloce-native-host.exe `
+                    -DestinationPath veloce-sidecar-1.0.0.zip -Force
+   gh release create sidecar-v1.0.0 veloce-sidecar-1.0.0.zip `
+     --title "Sidecar v1.0.0" --notes "باینری‌های بک‌اند و Xray برای نصب‌کننده دسکتاپ."
+   ```
+
 ۳. متغیر ریپو `VELOCE_SIDECAR_ARTIFACT` را با آن آدرس ست کن:
 
    ```bash
-   gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop      -b https://example.com/veloce-sidecar-1.0.0.zip
+   gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop      -b https://github.com/Cadman021/VeloceVpn-desktop/releases/download/sidecar-v1.0.0/veloce-sidecar-1.0.0.zip
    ```
 
-اگر آدرس خصوصی است، توکن را در `VELOCE_SIDECAR_TOKEN` بگذار (`GITHUB_TOKEN` هم
+یک باکت ساده یا هر هاست استاتیکی که zip را روی HTTPS سرو کند هم کافی است. اگر
+asset خصوصی است، توکن را در `VELOCE_SIDECAR_TOKEN` بگذار (`GITHUB_TOKEN` هم
 به‌عنوان fallback استفاده می‌شود). اگر `VELOCE_SIDECAR_ARTIFACT` ست نشده باشد،
 job هشدار می‌دهد و نصب‌کننده‌ی بدون تونل منتشر می‌کند — هیچ‌وقت بی‌صدا رد نمی‌شود.
+
+با هر بالا بردن نسخه‌ی کلاینت، یک ریلیز `sidecar-v<version>` متناظر بساز و متغیر
+را به‌روز کن؛ لازم نیست دو نسخه یکی باشند، ولی هم‌تراز نگه‌داشتنشان پشتیبانی را
+ساده‌تر می‌کند.
 
 لوکال هم با همان اسکریپت روی یک پوشه کار می‌کند:
 

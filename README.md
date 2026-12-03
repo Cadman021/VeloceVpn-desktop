@@ -270,19 +270,32 @@ installer (see [Build from source](#build-from-source)). They fetch it in a
    ```
 
 2. Zip **`backend-*.exe`, `xray.exe` and `veloce-native-host.exe`** together and
-   upload it somewhere reachable over HTTPS (a private release asset, an S3
-   bucket, or any static host).
+   upload it as a release asset on a `sidecar-v<version>` tag. That keeps a
+   stable, public HTTPS URL and no extra secrets:
+
+   ```powershell
+   Compress-Archive -Path backend-x86_64-pc-windows-msvc.exe,xray.exe,veloce-native-host.exe `
+                    -DestinationPath veloce-sidecar-1.0.0.zip -Force
+   gh release create sidecar-v1.0.0 veloce-sidecar-1.0.0.zip \
+     --title "Sidecar v1.0.0" --notes "Backend + Xray binaries for the desktop installer."
+   ```
+
 3. Add a repository **variable** `VELOCE_SIDECAR_ARTIFACT` with that URL:
 
    ```bash
    gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop \
-     -b https://example.com/veloce-sidecar-1.0.0.zip
+     -b https://github.com/Cadman021/VeloceVpn-desktop/releases/download/sidecar-v1.0.0/veloce-sidecar-1.0.0.zip
    ```
 
-For a private GitHub release asset, also expose a token as `VELOCE_SIDECAR_TOKEN`
-(`GITHUB_TOKEN` is used as a fallback). If `VELOCE_SIDECAR_ARTIFACT` is unset the
-job logs a warning and still publishes a shell-only installer, so a missing
-artifact is never silent.
+A plain bucket or static host works just as well — anything that serves the zip
+over HTTPS. For a *private* asset, put a token in `VELOCE_SIDECAR_TOKEN`
+(`GITHUB_TOKEN` is the fallback). If `VELOCE_SIDECAR_ARTIFACT` is unset the job
+logs a warning and publishes a shell-only installer, so a missing artifact is
+never silent.
+
+When you bump the client version, build and publish a matching `sidecar-v<version>`
+release and update the variable; the two versions do not have to match, but
+keeping them aligned makes support easier.
 
 Locally, the same script works against a folder:
 

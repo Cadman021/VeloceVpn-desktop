@@ -3,40 +3,64 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-03
+
+First public release of the desktop client and the browser extension.
 
 ### Added
 
-- One-command extension build (`npm run build:ext`) that generates a local signing key when none exists, pins the resulting extension ID in `manifest.json`, and injects the same ID into the desktop build (`VITE_EXTENSION_ID`)
-- `npm run backend` and `npm run native-host` scripts that replace the manual PyInstaller / `cargo build` steps
-- `npm run check:extension-id` helper to print the ID of the current signing key
-- `scripts/prepare-sidecar.mjs` and a `prepare` step in the release workflow that fetch the backend sidecar from `VELOCE_SIDECAR_ARTIFACT` (or `VELOCE_SIDECAR_DIR` locally), so tagged releases ship a working installer without committing binaries
-- CI workflow: extension + frontend build, a Windows `cargo check`, a guard that fails on committed key material or build output, and a smoke test for the prepare script
-- Release workflow producing Windows MSI/NSIS, Linux bundles, a zipped extension and `SHA256SUMS.txt`
+**Desktop client (Windows)**
 
-### Changed
+- One-click connect and disconnect, with a location list grouped by country and city, and a search field
+- Latency test for a single server, for the whole list, and an "optimal server" shortcut
+- Live throughput and ping indicators
+- System-wide routing: traffic is sent through the Windows Internet Settings proxy (`HKCU\…\Internet Settings`), so applications other than the browser use the tunnel too, and the change is pushed to running processes immediately
+- Bypass list for domains that must stay outside the tunnel
+- Optional ad-block configuration, fetched as a separate `*.adblock.json` variant
+- System tray icon reflecting the connection state; closing the window hides to the tray so a misclick cannot drop the tunnel, and **Quit** disconnects cleanly
+- Optional autostart on Windows login
+- Single-instance guard, so a second launch does not fight the first over port 8000
+- Clean process-tree shutdown: quitting terminates the PyInstaller worker **and** Xray, leaving no orphan on port 8000
 
-- `VELOCE_EXTENSION_KEY` is honoured from the environment, so CI uses the secret instead of generating a throwaway key; the derived public key is passed to the manifest through the separate `VELOCE_EXTENSION_PUBKEY` variable
-- The native messaging host is registered with the extension ID reported by the client at runtime instead of a hard-coded one, so builds from any key keep working
-- `register_native_host` validates the supplied ID before writing the host manifest
-- README split into English (`README.md`) and Persian (`README.fa.md`)
+**Browser extension (Chrome / Edge, MV3)**
 
-### Fixed
+- Reuses the same React UI as the desktop client
+- Applies `chrome.proxy` settings for the browser only
+- Talks to the local backend over native messaging (`com.veloce.vpn`)
 
-- Extension ID derivation left hex digits `a`–`f` unmapped, producing an ID that did not match the signing key; the alphabet conversion now uses `parseInt(c, 16)`
+**Shared**
 
-### Removed
-
-- Committed extension signing key, `dist-extension.pem`, `dist-extension.crx` and the prebuilt `dist-extension/` folder
-- Hard-coded `api.honeyface.ir` host permission (the desktop client never calls it) and the unused `veloce-native-host-manifest.json` pointing at a fixed install path
-- Prebuilt `src-tauri/binaries/backend-old.exe`
+- Dark and light themes
+- UI in English, Persian, French, Chinese and Russian, with real RTL layout for Persian
+- Loopback-only backend API, protected by a per-install bearer token created at startup
 
 ### Security
 
-- Repository history no longer ships a private extension key; each developer or CI run uses its own, optionally supplied through the `VELOCE_EXTENSION_KEY` secret
-- The previously committed key is treated as compromised: releases use a freshly generated key with a new extension ID
+- The local backend listens on `127.0.0.1` only and rejects requests without the per-install bearer token
+- CORS is restricted to the known desktop and extension origins instead of `*`
+- The previously committed extension signing key is treated as compromised: this release is signed with a freshly generated key, so the extension ID changed to `bkiepanfppkkebaipaplkheoncnnepkj`. Load the 1.0.0 build afresh; older copies keep the old ID and will not reach the redesigned native host registration
+- No signing keys, tokens or certificates are stored in the repository, and CI fails if any are added
 
-## [1.0.0]
+### Fixed
 
-- First public desktop release: Tauri shell with a Python/Xray sidecar, system-wide Windows proxy, system tray, autostart, bypass list and ad-block toggle
-- Chrome extension sharing the same UI, talking to the local backend over native messaging
+- Extension ID derivation left hex digits `a`–`f` unmapped, so the reported ID did not match the signing key
+- CI passed the signing key as an environment variable while the build only read a local file, silently producing a different extension ID on every run
+
+### Changed
+
+- The native messaging host is registered with the extension ID the client reports at runtime, instead of a hard-coded one
+- The extension public key reaches `manifest.json` through `VELOCE_EXTENSION_PUBKEY` at build time rather than being committed
+- Build output is no longer tracked: the extension key, packaged CRX and `dist-extension/`, plus the backend sidecar and `xray.exe`, are all produced by the scripts
+
+### Known limitations
+
+- **Windows only.** macOS and Linux are scaffolded, but the proxy layer is not implemented; those builds return a clear "not supported" error
+- The extension requires the desktop client to be installed, because it does not bundle its own Xray runtime
+- The installers are not code-signed, so Windows SmartScreen shows a warning on first run
+- VPN traffic is carried by third-party servers; Veloce does not operate all of them and cannot guarantee their logging policies
+
+### Distribution
+
+- Windows installers (MSI and NSIS) and the unpacked MV3 extension (`veloce-extension.zip`) are attached to the release, alongside `SHA256SUMS.txt`
+- The Linux `.deb` and AppImage builds are published by the same pipeline; they install and launch, but cannot tunnel until the proxy layer is implemented
+- The backend sidecar and Xray are not part of this repository. They are built separately and attached to the `sidecar-v1.0.0` release for the packaging pipeline
