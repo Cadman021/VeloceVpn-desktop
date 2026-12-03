@@ -1,0 +1,134 @@
+import { useI18n, LANGUAGES } from "../i18n.jsx";
+import { useTheme } from "../theme.jsx";
+import AdblockToggle from "../components/AdblockToggle.jsx";
+import { ListIcon } from "../components/icons.jsx";
+import { useState, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/tauri";
+
+const APP_VERSION = "1.0.0";
+
+export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
+  const { t, lang, setLang } = useI18n();
+  const { theme, setTheme } = useTheme();
+  const [autoStart, setAutoStart] = useState(false);
+
+  useEffect(() => {
+    invoke("get_autostart_state").then(setAutoStart).catch(console.error);
+  }, []);
+
+  const handleToggleAutostart = async (e) => {
+    const newValue = e.target.checked;
+    try {
+      await invoke("set_autostart", { enable: newValue });
+      setAutoStart(newValue);
+    } catch (err) {
+      console.error("Failed to toggle autostart:", err);
+    }
+  };
+
+  return (
+    <div className="screen">
+      <div className="header">
+        <div className="back-btn" onClick={onBack}>
+          ❮
+        </div>
+        <div className="brand-title">{t("settings")}</div>
+        <div />
+      </div>
+
+      <div className="scroll-list" style={{ flex: 1 }}>
+        <div className="settings-section">
+          <div className="settings-row" style={{ cursor: "default" }}>
+            <span className="settings-row-label">{t("adblock")}</span>
+            <AdblockToggle
+              checked={vpn.adblockOn}
+              available={vpn.adblockAvailable}
+              onChange={vpn.toggleAdblock}
+            />
+          </div>
+
+          <div className="settings-row" style={{ cursor: "default" }}>
+            <span className="settings-row-label">
+              {t("startOnBoot") || "Start on System Startup"}
+            </span>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={autoStart}
+                onChange={handleToggleAutostart}
+              />
+              <span className="slider" />
+            </label>
+          </div>
+
+          <div className="settings-row" onClick={onOpenBypass}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <ListIcon style={{ width: 16, height: 16 }} />
+              <span className="settings-row-label">{t("bypassList")}</span>
+            </div>
+            <span style={{ color: "var(--text-secondary)" }}>❯</span>
+          </div>
+        </div>
+
+        <div className="settings-section">
+          <div className="settings-row" style={{ cursor: "default" }}>
+            <span className="settings-row-label">{t("language")}</span>
+            <select
+              className="settings-select"
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="settings-row" style={{ cursor: "default" }}>
+            <span className="settings-row-label">{t("theme")}</span>
+            <div className="theme-pill-group">
+              <button
+                className={`theme-pill ${theme === "dark" ? "active" : ""}`}
+                onClick={() => setTheme("dark")}
+              >
+                {t("dark")}
+              </button>
+              <button
+                className={`theme-pill ${theme === "light" ? "active" : ""}`}
+                onClick={() => setTheme("light")}
+              >
+                {t("light")}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="settings-section">
+          <a
+            className="settings-row"
+            href="#"
+            style={{ textDecoration: "none", display: "flex" }}
+          >
+            <span className="settings-row-label">{t("privacyPolicy")}</span>
+            <span className="settings-link">❯</span>
+          </a>
+          <a
+            className="settings-row"
+            href="#"
+            style={{ textDecoration: "none", display: "flex" }}
+          >
+            <span className="settings-row-label">{t("termsOfService")}</span>
+            <span className="settings-link">❯</span>
+          </a>
+        </div>
+      </div>
+
+      <div className="settings-footer">
+        <div>v{APP_VERSION}</div>
+        <div>{t("poweredBy")}</div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,65 @@
+{
+  "build": {
+    "beforeDevCommand": "vite --config vite.config.desktop.js",
+    "beforeBuildCommand": "vite build --config vite.config.desktop.js",
+    "devPath": "http://127.0.0.1:1420",
+    "distDir": "../dist"
+  },
+  "package": {
+    "productName": "Veloce VPN",
+    "version": "1.0.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": false,
+      "dialog": {
+        "open": true
+      },
+      "shell": {
+        "all": false,
+        "sidecar": true,
+        "scope": [{ "name": "binaries/backend", "sidecar": true }]
+      },
+      "process": { "all": false, "exit": true },
+      "window": {
+        "all": false,
+        "close": true,
+        "hide": true,
+        "show": true,
+        "minimize": true
+      }
+    },
+    "bundle": {
+      "active": true,
+      "identifier": "com.veloce.vpn",
+      "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+      "targets": ["msi", "nsis"],
+      "externalBin": ["binaries/backend"],
+      "resources": [
+        "binaries/veloce-native-host.exe",
+        "binaries/xray.exe",
+        "binaries/geoip.dat",
+        "binaries/geosite.dat",
+        "icons/tray-on.png",
+        "icons/tray-off.png"
+      ]
+    },
+    "security": {
+      "csp": null
+    },
+    "systemTray": {
+      "iconPath": "icons/tray-off.png",
+      "iconAsTemplate": false
+    },
+    "windows": [
+      {
+        "title": "Veloce VPN",
+        "width": 380,
+        "height": 620,
+        "resizable": false,
+        "fullscreen": false,
+        "center": true
+      }
+    ]
+  }
+}

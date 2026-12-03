@@ -1,0 +1,62 @@
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
+import { DownloadArrow, UploadArrow } from "./icons.jsx";
+import { useI18n } from "../i18n.jsx";
+
+function formatSpeed(bytesPerSec) {
+  if (bytesPerSec == null) return "—";
+  if (bytesPerSec < 1024) return `${bytesPerSec.toFixed(0)} B/s`;
+  if (bytesPerSec < 1024 * 1024) return `${(bytesPerSec / 1024).toFixed(1)} KB/s`;
+  return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+}
+
+export default function SpeedMeter({ active }) {
+  const { t } = useI18n();
+  const [down, setDown] = useState(null);
+  const [up, setUp] = useState(null);
+
+  useEffect(() => {
+    if (!active) {
+      setDown(null);
+      setUp(null);
+      return;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const data = await api.getSpeed();
+        if (!cancelled) {
+          setDown(data.download_bps ?? 0);
+          setUp(data.upload_bps ?? 0);
+        }
+      } catch {
+        /* بی‌سروصدا نادیده گرفته میشه؛ دور بعدی دوباره امتحان میشه */
+      }
+    };
+
+    poll();
+    const interval = setInterval(poll, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [active]);
+
+  if (!active) return null;
+
+  return (
+    <div className="speed-meter">
+      <div className="speed-item download">
+        <DownloadArrow />
+        <span>{t("download")}</span>
+        <span className="speed-value">{formatSpeed(down)}</span>
+      </div>
+      <div className="speed-item upload">
+        <UploadArrow />
+        <span>{t("upload")}</span>
+        <span className="speed-value">{formatSpeed(up)}</span>
+      </div>
+    </div>
+  );
+}

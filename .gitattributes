@@ -1,0 +1,16 @@
+# .gitattributes — line endings
+
+* text=auto eol=lf
+
+# Windows batch/PowerShell helpers, if any, keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets must never be line-ending converted
+*.png binary
+*.ico binary
+*.icns binary
+*.exe binary
+*.dat binary
+*.crx binary
+*.pem binary

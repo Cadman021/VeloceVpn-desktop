@@ -1,0 +1,36 @@
+# ── Dependencies / build output ─────────────────────────────
+node_modules/
+dist/
+dist-extension/
+src-tauri/target/
+
+# ── Local config ────────────────────────────────────────────
+*.local
+.env
+.env.*
+!.env.example
+
+# ── Prebuilt / vendored binaries ────────────────────────────
+# هیچ باینری‌ای در ریپو نیست. xray.exe، backend sidecar و
+# veloce-native-host.exe از اسکریپت‌های scripts/ ساخته می‌شن.
+src-tauri/binaries/*.exe
+src-tauri/binaries/*.zip
+# geoip.dat/geosite.dat عمداً commit شده‌اند: داده‌ی جغرافیایی عمومی Xray
+# (بدون اعتبارنامه) و بدونشان اپ بیلد نمی‌شود.
+
+# ── Secrets ─────────────────────────────────────────────────
+# دخمه‌ی خصوصی کلید افزونه (اگر عمومی بشه، هرکسی می‌تونه CRX
+# با آیدیِ رسمی امضا کنه). به‌جاش key فقط برای dev ساخته می‌شه.
+*.pem
+*.crx
+*.pfx
+*.key
+*.signing-key*
+!src-tauri/Cargo.lock
+
+# ── OS / editor ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
