@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Build extension
+        run: npm run build:ext
+      - name: Build desktop frontend
+        run: node scripts/build-desktop.mjs
+
+  no-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse committed private keys / built CRX
+        run: |
+          set -e
+          found=$(git ls-files | grep -Ei '\.(pem|crx|pfx)$|signing-key' || true)
+          if [ -n "$found" ]; then
+            echo "::error::private key or packaged extension is committed:"
+            echo "$found"
+            exit 1
+          fi
+          echo "ok — no key material tracked"

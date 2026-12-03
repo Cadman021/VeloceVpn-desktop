@@ -1,0 +1,192 @@
+name: release
+
+# با push کردن یک تگ نسخه (مثل v1.0.0) همه‌ی باینری‌ها ساخته و به همان
+# GitHub Release پیوست می‌شوند. اجرای دستی هم artifactها را می‌سازد
+# (بدون ساخت release).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows (MSI + NSIS)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install deps
+        run: npm ci
+
+      # با `build:ext` اول، فرانت دسکتاپ ID افزونه را می‌گیرد و
+      # ثبت native messaging در نصب نهایی درست کار می‌کند.
+      - name: Build extension (provides extension id)
+        env:
+          VELOCE_EXTENSION_KEY: ${{ secrets.VELOCE_EXTENSION_KEY }}
+        run: npm run build:ext
+
+      # بک‌اند و xray عمداً در ریپو نیستند (حجم >30MB و شرایط بازتوزیع).
+      # بدون sidecar هم بیلد ادامه می‌دهد ولی نصب‌کننده VPN کار نمی‌کند،
+      # پس هشدار می‌دهیم و در summary ثبت می‌کنیم.
+      - name: Check sidecar present
+        shell: pwsh
+        run: |
+          $sidecar = Get-ChildItem src-tauri/binaries -Filter "backend-*.exe" -ErrorAction SilentlyContinue
+          $xray = Get-ChildItem src-tauri/binaries -Filter "xray.exe" -ErrorAction SilentlyContinue
+          if (-not $sidecar -or -not $xray) {
+            Write-Output "::warning::backend sidecar or xray.exe missing — installer will not connect (see README §Build from source)"
+            "⚠️ **Sidecar missing** — this build cannot connect. See README §Build from source." >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "✅ sidecar: $($sidecar.Name) / xray: $($xray.Name)" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Build desktop
+        run: npm run build:desktop
+
+      - name: List bundles
+        shell: pwsh
+        run: Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.msi,*.exe | Select-Object FullName,Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veloce-desktop-windows
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: warn
+          retention-days: 30
+
+  linux:
+    name: Linux (deb + AppImage)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Tauri deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.0-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            pkg-config libssl-dev patchelf
+
+      - run: npm ci
+
+      # لایه‌ی پروکسی فعلاً فقط ویندوز است (win_proxy در main.rs)؛ بیلد
+      # انجام می‌شود تا بسته‌بندی و سینتکس سالم بماند.
+      - run: npm run build:ext
+
+      - run: npm run build:desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veloce-desktop-linux
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: warn
+          retention-days: 30
+
+  extension:
+    name: Extension (MV3 zip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # کلید از سکرت می‌آید تا ID بین نسخه‌ها ثابت بماند؛ اگر نباشد
+      # اسکریپت کلید موقت می‌سازد و ID همان بیلد را چاپ می‌کند.
+      - name: Build extension
+        env:
+          VELOCE_EXTENSION_KEY: ${{ secrets.VELOCE_EXTENSION_KEY }}
+        run: npm run build:ext
+
+      - name: Report extension id
+        run: |
+          ID=$(cat dist-extension/.extension-id)
+          echo "🔑 extension id: \`$ID\`" >> $GITHUB_STEP_SUMMARY
+          echo "### Extension ID" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Users must load the extension that carries this ID; the desktop app registers the native messaging host for it." >> $GITHUB_STEP_SUMMARY
+
+      - name: Pack zip
+        run: |
+          cd dist-extension
+          zip -r ../veloce-extension.zip . -x ".extension-id"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veloce-extension
+          path: veloce-extension.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  github-release:
+    name: Attach assets to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, extension]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Flatten assets
+        run: |
+          mkdir -p dist
+          find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'veloce-extension.zip' \) -exec cp {} dist/ \;
+          ls -lh dist/
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.msi
+            dist/*-setup.exe
+            dist/*.deb
+            dist/*.AppImage
+            dist/veloce-extension.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
