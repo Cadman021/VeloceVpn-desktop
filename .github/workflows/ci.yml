@@ -7,30 +7,97 @@ on:
 
 jobs:
   build:
+    name: Build extension + frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
+
       - run: npm ci
+
+      # با سکرت، ID افزونه بین اجراها ثابت می‌ماند؛ بدون آن کلید موقت
+      # ساخته می‌شود و CI فقط بیلد را چک می‌کند.
       - name: Build extension
+        env:
+          VELOCE_EXTENSION_KEY: ${{ secrets.VELOCE_EXTENSION_KEY }}
         run: npm run build:ext
+
       - name: Build desktop frontend
         run: node scripts/build-desktop.mjs
 
+      - name: Extension id
+        run: |
+          echo "### 🔑 Extension ID" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "\`$(cat dist-extension/.extension-id)\`" >> $GITHUB_STEP_SUMMARY
+
+  rust:
+    name: Check Rust shell
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # `cargo check` بدون sidecar هم کار می‌کند؛ اجرای برنامه نه.
+      - name: cargo check
+        working-directory: src-tauri
+        run: cargo check --locked
+
   no-secrets:
+    name: Guard against committed secrets
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Refuse committed private keys / built CRX
         run: |
           set -e
           found=$(git ls-files | grep -Ei '\.(pem|crx|pfx)$|signing-key' || true)
           if [ -n "$found" ]; then
-            echo "::error::private key or packaged extension is committed:"
+            echo "::error::private key, CRX or PFX is committed:"
             echo "$found"
             exit 1
           fi
           echo "ok — no key material tracked"
+
+      - name: Refuse rebuildable binaries
+        run: |
+          set -e
+          found=$(git ls-files 'src-tauri/binaries/*.exe' || true)
+          if [ -n "$found" ]; then
+            echo "::error::build output is committed (build it with scripts/build-*.mjs):"
+            echo "$found"
+            exit 1
+          fi
+          echo "ok — no build output tracked"
+
+  scripts:
+    name: Smoke-test build scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # prepare-sidecar باید بدون پیکربندی، خروجیِ ۱ با پیام واضح بدهد.
+      - name: prepare-sidecar fails cleanly when unconfigured
+        run: |
+          if node scripts/prepare-sidecar.mjs; then
+            echo "::error::expected failure when no sidecar source is configured"
+            exit 1
+          fi
+          echo "ok — clear error without configuration"

@@ -262,16 +262,51 @@ sidecar، خود Xray و نیتیو-هاست را با مراحل بالا ته�
 | `SHA256SUMS.txt` | هش همه‌ی فایل‌های بالا |
 
 jobهای ویندوز و لینوکس برای ساخت نصب‌کننده‌ی *کارکردی* به sidecar بک‌اند نیاز
-دارند (بخش [بیلد از سورس](#بیلد-از-سورس))؛ بدون آن فقط هشدار می‌دهد و پوسته را
-آپلود می‌کند. یکی از این راه‌ها را انتخاب کن:
+دارند (بخش [بیلد از سورس](#بیلد-از-سورس)). این مرحله با یک قدمِ `prepare`
+(`scripts/prepare-sidecar.mjs`) از یک آرشیو zip گرفته می‌شود:
 
-- فایل‌های `src-tauri/binaries/backend-*.exe` و `xray.exe` را commit کن (فقط اگر حجم و شرایط بازتوزیع را می‌پذیری)، **یا**
-- یک مرحله‌ی `prepare` به workflow اضافه کن که artifact بک‌اند را دانلود کند، **یا**
-- نصب‌کننده‌ها را لوکال با `npm run build:desktop` بساز و دستی آپلود کن.
+۱. sidecar را روی یک ماشین ویندوز بساز:
 
-اگر می‌خواهی ID افزونه بین نسخه‌ها ثابت بماند، سکرت `VELOCE_EXTENSION_KEY` را در
-تنظیمات ریپو تعریف کن؛ وگرنه هر اجرا یک کلید موقت می‌سازد و ID آن را در خلاصه‌ی
-نسخه چاپ می‌کند.
+   ```powershell
+   node scripts/build-backend.mjs      # → backend-<triple>.exe + xray.exe
+   node scripts/build-native-host.mjs  # → veloce-native-host.exe
+   ```
+
+۲. سه فایل **`backend-*.exe`، `xray.exe` و `veloce-native-host.exe`** را با هم zip
+   کن و جایی با HTTPS در دسترس بگذار (ریلیز خصوصی، S3 یا هر هاست استاتیک).
+۳. متغیر ریپو `VELOCE_SIDECAR_ARTIFACT` را با آن آدرس ست کن:
+
+   ```bash
+   gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop      -b https://example.com/veloce-sidecar-1.0.0.zip
+   ```
+
+اگر آدرس خصوصی است، توکن را در `VELOCE_SIDECAR_TOKEN` بگذار (`GITHUB_TOKEN` هم
+به‌عنوان fallback استفاده می‌شود). اگر `VELOCE_SIDECAR_ARTIFACT` ست نشده باشد،
+job هشدار می‌دهد و نصب‌کننده‌ی بدون تونل منتشر می‌کند — هیچ‌وقت بی‌صدا رد نمی‌شود.
+
+لوکال هم با همان اسکریپت روی یک پوشه کار می‌کند:
+
+```powershell
+$env:VELOCE_SIDECAR_DIR="C:\path	oinaries"
+node scripts/prepare-sidecar.mjs
+```
+
+### شناسه‌ی افزونه بین نسخه‌ها
+
+سکرت `VELOCE_EXTENSION_KEY` کلید خصوصی PEM را نگه می‌دارد که ID افزونه را ثابت
+می‌کند. با ست بودن آن، همه‌ی نسخه‌ها یک ID دارند و کاربران افزونه‌ی نصب‌شده را
+نگه می‌دارند. بدون آن، هر اجرا یک کلید موقت می‌سازد، ID عوض می‌شود و در خلاصه‌ی
+اجرا هشدار چاپ می‌شود.
+
+برای ساخت و نصب کلید تازه:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out veloce-extension-key.pem
+npm run check:extension-id
+gh secret set VELOCE_EXTENSION_KEY -R Cadman021/VeloceVpn-desktop < veloce-extension-key.pem
+```
+
+همان ID که دستور بالا چاپ می‌کند را در یادداشت‌های نسخه منتشر کن.
 
 ---
 

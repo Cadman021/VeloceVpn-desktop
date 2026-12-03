@@ -40,20 +40,30 @@ jobs:
           VELOCE_EXTENSION_KEY: ${{ secrets.VELOCE_EXTENSION_KEY }}
         run: npm run build:ext
 
-      # بک‌اند و xray عمداً در ریپو نیستند (حجم >30MB و شرایط بازتوزیع).
-      # بدون sidecar هم بیلد ادامه می‌دهد ولی نصب‌کننده VPN کار نمی‌کند،
-      # پس هشدار می‌دهیم و در summary ثبت می‌کنیم.
-      - name: Check sidecar present
+      # ── prepare ───────────────────────────────────────────────────────
+      # بک‌اند و xray در ریپو نیستند (حجم >30MB، بازتوزیع جداگانه). این مرحله
+      # artifact آماده را از متغیر ریپو VELOCE_SIDECAR_ARTIFACT برمی‌دارد.
+      # اگر تنظیم نشده باشد، با هشدار رد می‌شود و نصب‌کننده بدون تونل ساخته
+      # می‌شود؛ مشکلات هرگز پنهان نمی‌مانند.
+      - name: Prepare sidecar (backend + xray)
         shell: pwsh
+        env:
+          VELOCE_SIDECAR_ARTIFACT: ${{ vars.VELOCE_SIDECAR_ARTIFACT }}
         run: |
-          $sidecar = Get-ChildItem src-tauri/binaries -Filter "backend-*.exe" -ErrorAction SilentlyContinue
-          $xray = Get-ChildItem src-tauri/binaries -Filter "xray.exe" -ErrorAction SilentlyContinue
-          if (-not $sidecar -or -not $xray) {
-            Write-Output "::warning::backend sidecar or xray.exe missing — installer will not connect (see README §Build from source)"
-            "⚠️ **Sidecar missing** — this build cannot connect. See README §Build from source." >> $env:GITHUB_STEP_SUMMARY
-          } else {
-            "✅ sidecar: $($sidecar.Name) / xray: $($xray.Name)" >> $env:GITHUB_STEP_SUMMARY
+          if (-not $env:VELOCE_SIDECAR_ARTIFACT) {
+            Write-Output "::warning::VELOCE_SIDECAR_ARTIFACT is not set — installer will build but cannot connect"
+            "### ⚠️ Sidecar not prepared" >> $env:GITHUB_STEP_SUMMARY
+            "" >> $env:GITHUB_STEP_SUMMARY
+            "Set the repository variable ``VELOCE_SIDECAR_ARTIFACT`` to a zip URL containing ``backend-*.exe`` and ``xray.exe``." >> $env:GITHUB_STEP_SUMMARY
+            "" >> $env:GITHUB_STEP_SUMMARY
+            "See README §Release process." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
           }
+          node scripts/prepare-sidecar.mjs
+          $files = Get-ChildItem src-tauri/binaries\*.exe | Select-Object -ExpandProperty Name
+          $files | ForEach-Object { Write-Output "  $_" }
+          "### ✅ Sidecar prepared" >> $env:GITHUB_STEP_SUMMARY
+          $files -join ", " >> $env:GITHUB_STEP_SUMMARY
 
       - name: Build desktop
         run: npm run build:desktop
@@ -137,8 +147,12 @@ jobs:
       - name: Report extension id
         run: |
           ID=$(cat dist-extension/.extension-id)
-          echo "🔑 extension id: \`$ID\`" >> $GITHUB_STEP_SUMMARY
-          echo "### Extension ID" >> $GITHUB_STEP_SUMMARY
+          echo "### 🔑 Extension ID: \`$ID\`" >> $GITHUB_STEP_SUMMARY
+          if [ -z "${{ secrets.VELOCE_EXTENSION_KEY }}" ]; then
+            echo "::warning::VELOCE_EXTENSION_KEY is not set — this release uses a throwaway key, so its extension ID differs from previous releases"
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "> ⚠️ \`VELOCE_EXTENSION_KEY\` secret is not set, so this ID is **not stable** across releases." >> $GITHUB_STEP_SUMMARY
+          fi
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Users must load the extension that carries this ID; the desktop app registers the native messaging host for it." >> $GITHUB_STEP_SUMMARY
 

@@ -259,17 +259,54 @@ attaches to the GitHub release:
 | `SHA256SUMS.txt` | Hashes of every asset above |
 
 The Windows and Linux jobs need the backend sidecar to produce a *working*
-installer (see [Build from source](#build-from-source)); without it the job logs a
-warning and still uploads the shell. Supply it in one of these ways:
+installer (see [Build from source](#build-from-source)). They fetch it in a
+`prepare` step (`scripts/prepare-sidecar.mjs`) from a zip archive:
 
-- commit `src-tauri/binaries/backend-*.exe` + `xray.exe` (only if you accept the
-  size and the redistribution terms), **or**
-- add a `prepare` step to the workflow that downloads your backend artifact, **or**
-- build installers locally with `npm run build:desktop` and upload them manually.
+1. Build the sidecar on a Windows machine:
 
-Add `VELOCE_EXTENSION_KEY` as a repository secret if you want releases to keep a
-stable extension ID across runs; otherwise each run generates a throwaway key and
-prints its ID in the release summary.
+   ```powershell
+   node scripts/build-backend.mjs      # → src-tauri/binaries/backend-<triple>.exe + xray.exe
+   node scripts/build-native-host.mjs  # → veloce-native-host.exe
+   ```
+
+2. Zip **`backend-*.exe`, `xray.exe` and `veloce-native-host.exe`** together and
+   upload it somewhere reachable over HTTPS (a private release asset, an S3
+   bucket, or any static host).
+3. Add a repository **variable** `VELOCE_SIDECAR_ARTIFACT` with that URL:
+
+   ```bash
+   gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop \
+     -b https://example.com/veloce-sidecar-1.0.0.zip
+   ```
+
+For a private GitHub release asset, also expose a token as `VELOCE_SIDECAR_TOKEN`
+(`GITHUB_TOKEN` is used as a fallback). If `VELOCE_SIDECAR_ARTIFACT` is unset the
+job logs a warning and still publishes a shell-only installer, so a missing
+artifact is never silent.
+
+Locally, the same script works against a folder:
+
+```powershell
+$env:VELOCE_SIDECAR_DIR="C:\path\to\binaries"
+node scripts/prepare-sidecar.mjs
+```
+
+### Extension ID across releases
+
+`VELOCE_EXTENSION_KEY` (repository **secret**) holds the PEM private key that
+fixes the extension ID. With it set, every release ships the same ID and users
+keep their installed extension. Without it, each run generates a throwaway key,
+the ID changes, and the summary prints a warning.
+
+To generate and install a fresh key:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out veloce-extension-key.pem
+npm run check:extension-id                          # e.g. ebgi…pnb
+gh secret set VELOCE_EXTENSION_KEY -R Cadman021/VeloceVpn-desktop < veloce-extension-key.pem
+```
+
+The ID printed by that command is the one to publish in the release notes.
 
 ---
 
