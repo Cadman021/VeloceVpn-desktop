@@ -190,12 +190,19 @@ jobs:
       # is stored as "Veloce.VPN_1.0.0.msi". That silently desynchronises the
       # names SHA256SUMS.txt references, so every user's verification failed
       # with "No such file or directory" on the first tag. Rename to an
-      # explicit, space-free scheme derived from package.json before hashing.
+      # explicit, space-free scheme before hashing.
+      # This job never checks out the repo (it only downloads artifacts), so
+      # the version comes from the tag: v1.0.0 -> 1.0.0.
+      #
+      # GitHub rewrites spaces in uploaded asset names: "Veloce VPN_1.0.0.msi"
+      # is stored as "Veloce.VPN_1.0.0.msi", which silently desynchronised the
+      # names SHA256SUMS.txt references. Rename to an explicit, space-free
+      # scheme before hashing.
       - name: Flatten and normalise asset names
         run: |
           set -euo pipefail
           mkdir -p dist
-          version=$(node -p "require('./package.json').version")
+          version="${GITHUB_REF_NAME#v}"
 
           while IFS= read -r f; do
             base=$(basename "$f")
