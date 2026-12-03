@@ -184,11 +184,21 @@ jobs:
           find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'veloce-extension.zip' \) -exec cp {} dist/ \;
           ls -lh dist/
 
+      # `sha256sum *` prefixes each name with `*` and mishandles the space in
+      # "Veloce VPN_...". Emit the plain `<hash>  <name>` form so both GNU
+      # sha256sum -c and Windows certutil/PowerShell can verify it.
       - name: Generate SHA256SUMS.txt
         run: |
           cd dist
-          sha256sum * > SHA256SUMS.txt
+          for f in *; do
+            [ "$f" = SHA256SUMS.txt ] && continue
+            printf '%s  %s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$f"
+          done | sort -k2 > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          echo "### SHA-256" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
