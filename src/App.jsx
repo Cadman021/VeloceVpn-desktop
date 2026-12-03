@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/tauri";
-import { isTauri } from "./platform.js";
+import { isTauri, getExtensionId } from "./platform.js";
 import { useToast } from "./hooks/useToast.js";
 import { useVpnConnection } from "./hooks/useVpnConnection.js";
 import { ThemeProvider } from "./theme.jsx";
@@ -19,7 +19,14 @@ function AppShell() {
 
   useEffect(() => {
     if (!isTauri()) return;
-    invoke("register_native_host")
+    // ID واقعی همین نصب افزونه (از کلید محلی dev مشتق می‌شود) — دیگر
+    // در source hard-code نیست.
+    const extensionId = getExtensionId();
+    if (!extensionId) {
+      console.warn("⚠️ no extension id available; skipping native host registration");
+      return;
+    }
+    invoke("register_native_host", { extensionId })
       .then(() => console.log("✅ native host registered"))
       .catch((err) => console.error("❌ register_native_host failed:", err));
   }, []);

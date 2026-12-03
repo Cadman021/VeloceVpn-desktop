@@ -1,15 +1,19 @@
 import { defineManifest } from "@crxjs/vite-plugin";
 import pkg from "./package.json";
 
+// `key` = کلید عمومی DER/base64 افزونه. اگر در سورس hard-code شود یعنی
+// ID افزونه برای همه ثابت می‌شود و هر کسی می‌تواند با همان ID بیلد کند؛
+// پس `scripts/build-extension.mjs` آن را از کلید محلی/dev تزریق می‌کند.
+const key = process.env.VELOCE_EXTENSION_KEY || undefined;
+
 export default defineManifest({
   manifest_version: 3,
   name: "Veloce VPN",
   version: pkg.version,
   description: "Fast & secure VPN powered by Xray",
-  key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs/NOWBQsvvhoQmq3It/zuTSdjzUS1T3DnaZj6tgyet4Dm2WQgPA7AjxdtGyzKCWrWyIqBtiLZMSbvhg/nmvljH1Ws/CkJPGw8Lq7fTQvVg6AfLvNuUzAOkuGHbYGoJSAdp1ss757QhBlzB5wiBKNi2Ev8ogW/uPUoVIZ5fhJNSaY72ZKMvPRHuMUPUkBaEu5zhr96E8v8KKkynBtZLA4TQMbRhcGXr/R7ZQxsESAPzP+9WaXIa74GZdSxhYg3kPdx666f2Tu7RytL9pxy4LtA9vMvmgXl4n8fcH0nL20ssMNoNX8S2yhJSCnLlc2uFY4YTD+JMQHJHMaGQp/oaMkswIDAQAB",
+  ...(key ? { key } : {}),
   permissions: ["proxy", "storage", "nativeMessaging"],
   host_permissions: [
-    "https://api.honeyface.ir/*",
     "http://127.0.0.1:8000/*",
     "https://api.ipify.org/*",
     "https://flagcdn.com/*",

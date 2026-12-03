@@ -5,6 +5,14 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  // ID افزونه از کلیدِ محلی مشتق می‌شود و فقط در build (نه dev) در
+  // دسترسه؛ `define` تضمین می‌کند حتی وقتی متغیر تعریف نشده باشد
+  // import.meta.env هم خالی inline نشه.
+  define: {
+    "import.meta.env.VELOCE_EXTENSION_ID": JSON.stringify(
+      process.env.VITE_EXTENSION_ID || "",
+    ),
+  },
   server: {
     host: "127.0.0.1",
     port: 1420,

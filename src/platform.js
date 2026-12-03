@@ -134,6 +134,26 @@ export async function ensureBackendReady(timeoutMs = 20000) {
   return false;
 }
 
+// ── شناسه‌ی افزونه ────────────────────────────────────────────────────────
+// ID افزونه از کلید امضای محلی مشتق می‌شود، پس در سورس hard-code نمی‌شود.
+// در افزونه از chrome.runtime.id خوانده می‌شود؛ در دسکتاپ scripts/build-extension.mjs
+// مقدارش را در VITE_EXTENSION_ID می‌گذارد و scripts/build-desktop.mjs آن را
+// به بیلد vite می‌دهد (vite.config.desktop.js هم inline می‌کند).
+export function getExtensionId() {
+  if (isExtension()) {
+    try {
+      return chrome?.runtime?.id || null;
+    } catch {
+      return null;
+    }
+  }
+  // در بیلد دسکتاپ vite این مقدار را inline می‌کند؛ اگر بیلد بدون
+  // `npm run build:ext` انجام شده باشد خالی می‌ماند و ثبت نیتیو‌هاست
+  // با یک هشدار رد می‌شود (به‌جای رجیستر با ID غلط).
+  const id = import.meta.env.VITE_EXTENSION_ID;
+  return typeof id === "string" && id.length === 32 ? id : null;
+}
+
 // ── توکن احراز هویت بک‌اند (موج ۱ امنیتی) ────────────────────────────────
 // بک‌اند توکن را در %APPDATA%/Veloce VPN/api_token نگه می‌دارد؛ دسکتاپ از
 // طریق invoke و پاپ‌آپ افزونه از طریق background (نیتیو-هاست) می‌خواند.

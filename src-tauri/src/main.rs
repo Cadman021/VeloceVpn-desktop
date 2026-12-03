@@ -183,7 +183,7 @@ fn get_system_proxy_state() -> bool {
 }
 
 #[tauri::command]
-fn register_native_host(app_handle: tauri::AppHandle) -> Result<(), String> {
+fn register_native_host(app_handle: tauri::AppHandle, extension_id: String) -> Result<(), String> {
     use winreg::enums::*;
     use winreg::RegKey;
     use std::fs;
@@ -193,6 +193,16 @@ fn register_native_host(app_handle: tauri::AppHandle) -> Result<(), String> {
         .resource_dir()
         .ok_or("no resource dir")?;
     let host_exe = resource_dir.join("binaries").join("veloce-native-host.exe");
+
+    // ID افزونه دیگر hard-code نیست: نسخه‌ی سورس‌باز با کلیدِ محلیِ هر
+    // نصب بیلد می‌شود، پس ID هم متفاوت است. فرانت‌اند ID واقعی خودش را
+    // (chrome.runtime.id در افزونه، .extension-id در بیلد) می‌فرستد.
+    if extension_id.len() != 32
+        || !extension_id.chars().all(|c| c.is_ascii_alphanumeric())
+    {
+        return Err(format!("invalid extension id: {extension_id}"));
+    }
+    let allowed_origin = format!("chrome-extension://{extension_id}/");
 
     // resource_dir تائوری روی ویندوز با پیشوند verbatim (\\?\) برمی‌گردد؛
     // کروم چنین مسیری را در مانیفست قبول نمی‌کند و هاست لانچ نمی‌شود
@@ -221,7 +231,7 @@ fn register_native_host(app_handle: tauri::AppHandle) -> Result<(), String> {
         "description": "Veloce VPN native connector",
         "path": host_path,
         "type": "stdio",
-        "allowed_origins": ["chrome-extension://hlkfppbhaeenhejmmffffpkgjdihdepp/"]
+        "allowed_origins": [allowed_origin]
     });
     fs::write(&manifest_path, serde_json::to_string_pretty(&manifest).unwrap())
         .map_err(|e| e.to_string())?;
