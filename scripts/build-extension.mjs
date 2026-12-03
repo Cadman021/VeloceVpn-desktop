@@ -29,7 +29,24 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const keyPath = join(root, "veloce-extension-key.pem");
 
 function ensureKey() {
+  // اولویت ۱: کلید خصوصی (PEM) در متغیر محیطی — همان چیزی که در CI به
+  // عنوان سکرت VELOCE_EXTENSION_KEY ست می‌شود. اگر این را نادیده بگیریم،
+  // هر اجرای CI کلید موقت می‌سازد و ID افزونه بین نسخه‌ها عوض می‌شود.
+  const fromEnv = (process.env.VELOCE_EXTENSION_KEY || "").trim();
+  if (fromEnv) {
+    if (!fromEnv.includes("PRIVATE KEY")) {
+      throw new Error(
+        "VELOCE_EXTENSION_KEY is set but does not look like a PEM private key",
+      );
+    }
+    console.log("🔑 using signing key from VELOCE_EXTENSION_KEY");
+    return fromEnv;
+  }
+
+  // اولویت ۲: فایل محلی (gitignore شده) برای توسعه‌ی روزمره.
   if (existsSync(keyPath)) return readFileSync(keyPath, "utf8").trim();
+
+  // اولویت ۳: ساخت کلید تازه — فقط برای بیلد محلی بدون کلید.
   const { privateKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicExponent: 0x10001,
@@ -48,23 +65,29 @@ function publicKeyB64(pem) {
 }
 
 function extensionIdFromPublicKey(b64) {
+  // Chrome's rule: SHA-256 of the SPKI DER, first 16 bytes, every hex digit
+  // mapped 0→a, 1→b, … f→p. `parseInt(c, 16)` handles a–f too; using
+  // `Number.isInteger(+c)` would leave those hex letters unconverted and
+  // yield a wrong ID.
   const hex = createHash("sha256")
     .update(Buffer.from(b64, "base64"))
     .digest("hex")
     .slice(0, 32);
   const alphabet = "abcdefghijklmnop";
-  return [...hex]
-    .map((c) => (Number.isInteger(+c) && c !== "" ? alphabet[+c] : c))
-    .join("");
+  return [...hex].map((c) => alphabet[parseInt(c, 16)]).join("");
 }
 
+// نام متغیر envِ کلید خصوصی ورودی، و نام متغیر کلید عمومیِ خروجی، عمداً
+// متفاوت‌اند. اگر هر دو یکی باشند، مقدار عمومی روی کلید خصوصی بازنویسی
+// می‌شود و اجرای بعدی (یا همان اجرا) کلید را گم می‌کند.
 const pem = ensureKey();
 const pub = publicKeyB64(pem);
 const extId = extensionIdFromPublicKey(pub);
 console.log(`🆔 extension id: ${extId}`);
 
-// manifest.config.js کلید را از این متغیر محیطی می‌خواند تا در سورس نباشد.
-process.env.VELOCE_EXTENSION_KEY = pub;
+// manifest.config.js کلید عمومی را از VELOCE_EXTENSION_PUBKEY می‌خواند؛
+// VELOCE_EXTENSION_KEY (خصوصی) دست‌نخورده می‌ماند تا دوباره قابل استفاده باشد.
+process.env.VELOCE_EXTENSION_PUBKEY = pub;
 process.env.VITE_EXTENSION_ID = extId;
 
 execFileSync(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--config", "vite.config.ext.js"], {

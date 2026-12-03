@@ -1,10 +1,10 @@
 import { defineManifest } from "@crxjs/vite-plugin";
 import pkg from "./package.json";
 
-// `key` = کلید عمومی DER/base64 افزونه. اگر در سورس hard-code شود یعنی
-// ID افزونه برای همه ثابت می‌شود و هر کسی می‌تواند با همان ID بیلد کند؛
-// پس `scripts/build-extension.mjs` آن را از کلید محلی/dev تزریق می‌کند.
-const key = process.env.VELOCE_EXTENSION_KEY || undefined;
+// `key` = کلید عمومی DER/base64 افزونه. کلید خصوصی (VELOCE_EXTENSION_KEY)
+// هرگز به manifest نمی‌رود؛ scripts/build-extension.mjs فقط کلید عمومیِ
+// مشتق‌شده را در VELOCE_EXTENSION_PUBKEY می‌گذارد.
+const key = process.env.VELOCE_EXTENSION_PUBKEY || undefined;
 
 export default defineManifest({
   manifest_version: 3,
