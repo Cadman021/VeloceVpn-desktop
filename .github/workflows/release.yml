@@ -186,15 +186,38 @@ jobs:
         with:
           path: artifacts
 
-      - name: Flatten assets
+      # GitHub rewrites spaces in uploaded asset names: "Veloce VPN_1.0.0.msi"
+      # is stored as "Veloce.VPN_1.0.0.msi". That silently desynchronises the
+      # names SHA256SUMS.txt references, so every user's verification failed
+      # with "No such file or directory" on the first tag. Rename to an
+      # explicit, space-free scheme derived from package.json before hashing.
+      - name: Flatten and normalise asset names
         run: |
+          set -euo pipefail
           mkdir -p dist
-          find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'veloce-extension.zip' \) -exec cp {} dist/ \;
+          version=$(node -p "require('./package.json').version")
+
+          while IFS= read -r f; do
+            base=$(basename "$f")
+            case "$base" in
+              *.msi)                out="veloce-vpn_${version}_x64_en-US.msi" ;;
+              *-setup.exe)          out="veloce-vpn_${version}_x64-setup.exe" ;;
+              *.deb | *.AppImage)   out=$(printf '%s' "$base" | tr ' ' '-') ;;
+              veloce-extension.zip) out="veloce-extension.zip" ;;
+              *)                    continue ;;
+            esac
+            cp "$f" "dist/$out"
+            echo "  $base -> $out"
+          done < <(find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name 'veloce-extension.zip' \))
+
+          count=$(find dist -type f | wc -l)
+          echo "assets: $count"
+          [ "$count" -gt 0 ] || { echo "::error::no assets collected"; exit 1; }
           ls -lh dist/
 
-      # `sha256sum *` prefixes each name with `*` and mishandles the space in
-      # "Veloce VPN_...". Emit the plain `<hash>  <name>` form so both GNU
-      # sha256sum -c and Windows certutil/PowerShell can verify it.
+      # Emit the plain `<hash>  <name>` form (GNU sha256sum writes a `*`
+      # prefix) so both `sha256sum -c` and Windows certutil/PowerShell can
+      # verify it.
       - name: Generate SHA256SUMS.txt
         run: |
           cd dist

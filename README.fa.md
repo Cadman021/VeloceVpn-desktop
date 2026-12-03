@@ -116,7 +116,7 @@ manifest.config.js      مانیفست MV3؛ کلید عمومی در زمان �
 ## نصب
 
 ۱. صفحه‌ی [Releases](https://github.com/Cadman021/VeloceVpn-desktop/releases) را باز کن.
-۲. فایل `Veloce VPN_1.0.0_x64_en-US.msi` (یا نصب‌کننده‌ی NSIS با پسوند `-setup.exe`) را دانلود کن.
+۲. فایل `veloce-vpn_1.0.0_x64_en-US.msi` (یا نصب‌کننده‌ی NSIS با نام `veloce-vpn_1.0.0_x64-setup.exe`) را دانلود کن.
 ۳. هش SHA-256 را با `SHA256SUMS.txt` همان نسخه مقایسه کن.
 ۴. نصب‌کننده را اجرا کن و **Veloce VPN** را باز کن. برنامه گواهی امضای کد ندارد، پس ممکن است ویندوز SmartScreen هشدار بدهد — «More info» و بعد «Run anyway».
 
@@ -254,15 +254,18 @@ sidecar، خود Xray و نیتیو-هاست را با مراحل بالا ته�
 
 | فایل | محتوا |
 |---|---|
-| `Veloce VPN_<version>_x64_en-US.msi` | نصب‌کننده MSI ویندوز (WiX) |
-| `Veloce VPN_<version>_x64-setup.exe` | نصب‌کننده NSIS ویندوز |
-| `veloce-vpn_<version>_amd64.deb` | بسته `.deb` لینوکس |
-| `veloce-vpn_<version>_amd64.AppImage` | AppImage لینوکس |
+| `veloce-vpn_<version>_x64_en-US.msi` | نصب‌کننده MSI ویندوز (WiX) |
+| `veloce-vpn_<version>_x64-setup.exe` | نصب‌کننده NSIS ویندوز |
 | `veloce-extension.zip` | افزونه‌ی MV3 آماده‌ی نصب |
 | `SHA256SUMS.txt` | هش همه‌ی فایل‌های بالا |
 
-jobهای ویندوز و لینوکس برای ساخت نصب‌کننده‌ی *کارکردی* به sidecar بک‌اند نیاز
-دارند (بخش [بیلد از سورس](#بیلد-از-سورس)). این مرحله با یک قدمِ `prepare`
+job لینوکس هنوز `.deb` و AppImage می‌سازد، ولی آن‌ها به ریلیز **پیوست
+نمی‌شوند**: لایه‌ی پروکسی فقط ویندوز است، پس این بسته‌ها نصب و اجرا می‌شوند
+ولی هرگز تونل نمی‌سازند. آن job با `continue-on-error` اجرا می‌شود و مانع
+انتشار نسخه نمی‌شود.
+
+job ویندوز برای ساخت نصب‌کننده‌ی *کارکردی* به sidecar بک‌اند نیاز
+دارد (بخش [بیلد از سورس](#بیلد-از-سورس)). این مرحله با یک قدمِ `prepare`
 (`scripts/prepare-sidecar.mjs`) از یک آرشیو zip گرفته می‌شود:
 
 ۱. sidecar را روی یک ماشین ویندوز بساز:

@@ -114,7 +114,7 @@ manifest.config.js      MV3 manifest; the public key is injected at build time
 ## Install
 
 1. Open the [Releases](https://github.com/Cadman021/VeloceVpn-desktop/releases) page.
-2. Download `Veloce VPN_1.0.0_x64_en-US.msi` (or the `-setup.exe` NSIS installer).
+2. Download `veloce-vpn_1.0.0_x64_en-US.msi` (or the `veloce-vpn_1.0.0_x64-setup.exe` NSIS installer).
 3. Compare the SHA-256 with `SHA256SUMS.txt` from the same release.
 4. Run the installer and launch **Veloce VPN**. The app has no code signing certificate, so Windows SmartScreen may warn — "More info → Run anyway".
 
@@ -251,16 +251,19 @@ attaches to the GitHub release:
 
 | Asset | Contents |
 |---|---|
-| `Veloce VPN_<version>_x64_en-US.msi` | Windows MSI installer (WiX) |
-| `Veloce VPN_<version>_x64-setup.exe` | Windows NSIS installer |
-| `veloce-vpn_<version>_amd64.deb` | Linux `.deb` |
-| `veloce-vpn_<version>_amd64.AppImage` | Linux AppImage |
+| `veloce-vpn_<version>_x64_en-US.msi` | Windows MSI installer (WiX) |
+| `veloce-vpn_<version>_x64-setup.exe` | Windows NSIS installer |
 | `veloce-extension.zip` | Unpacked MV3 extension |
 | `SHA256SUMS.txt` | Hashes of every asset above |
 
-The Windows and Linux jobs need the backend sidecar to produce a *working*
-installer (see [Build from source](#build-from-source)). They fetch it in a
-`prepare` step (`scripts/prepare-sidecar.mjs`) from a zip archive:
+The Linux job still builds `.deb` and AppImage artifacts, but they are **not**
+attached to the release: the proxy layer is Windows-only, so those packages
+would install and launch yet never tunnel. The job is `continue-on-error` and
+does not block a release.
+
+The Windows job needs the backend sidecar (see
+[Build from source](#build-from-source)). It fetches it in a `prepare` step
+(`scripts/prepare-sidecar.mjs`) from a zip archive:
 
 1. Build the sidecar on a Windows machine:
 
