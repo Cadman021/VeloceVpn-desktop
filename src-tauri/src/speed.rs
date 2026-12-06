@@ -14,7 +14,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
-const PROBE_DEADLINE: Duration = Duration::from_secs(8);
+const PROBE_DEADLINE: Duration = Duration::from_secs(6);
 
 /// اندازه‌گیری سرعت دانلود: از مسیر SOCKS محلی، یک GET ساده.
 /// `payload_bytes` حجم درخواستی از endpoint است.
@@ -87,7 +87,7 @@ fn download_via_socks(
     if !header_part.is_empty() && in_headers {
         return Err("speed_bad_response".into());
     }
-    if body_bytes < (min_payload_bytes / 2) as u64 {
+    if body_bytes < (min_payload_bytes * 3 / 4) as u64 {
         return Err("speed_short_body".into());
     }
     if elapsed <= 0.0 {

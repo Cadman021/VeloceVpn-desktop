@@ -406,7 +406,8 @@ fn fetch_signed_config(
 
     if want_adblock {
         match fetch_config_pair(&path(".adblock")) {
-            Ok(triple) => return Ok(triple), // (config, sig, adblock_used=true)
+            // واریانت adblock واقعاً استفاده شد
+            Ok((config_bytes, sig_bytes)) => return Ok((config_bytes, sig_bytes, true)),
             Err(net::FetchError::NotFound { .. }) => {
                 // واریانت adblock برای این سرور منتشر نشده — fallback
                 eprintln!("[connect] adblock variant missing for {config_id}; falling back");
@@ -414,30 +415,30 @@ fn fetch_signed_config(
             Err(e) => return Err(format!("config_fetch_failed: {e}")),
         }
     }
-    let (config_bytes, sig_bytes, adblock_used) =
+    // کانفیگ ساده — adblock عملاً استفاده نشد (حتی اگر کاربر آن را
+    // روشن کرده بود ولی واریانت وجود نداشت).
+    let (config_bytes, sig_bytes) =
         fetch_config_pair(&path("")).map_err(|e| match e {
             net::FetchError::NotFound { .. } => "config_not_found".to_string(),
             other => format!("config_fetch_failed: {other}"),
         })?;
-    Ok((config_bytes, sig_bytes, adblock_used))
+    Ok((config_bytes, sig_bytes, false))
 }
 
-fn fetch_config_pair(
-    path: &str,
-) -> Result<(Vec<u8>, Vec<u8>, bool), net::FetchError> {
+/// فقط بایت‌های کانفیگ و امضا؛ اینکه واریانت adblock بود یا نه را
+/// caller تصمیم می‌گیرد (نگاه کنید به fetch_signed_config).
+fn fetch_config_pair(path: &str) -> Result<(Vec<u8>, Vec<u8>), net::FetchError> {
     let cfg = net::fetch_bytes(path, net::MAX_CONFIG_BYTES)?;
     let sig = net::fetch_bytes(&format!("{path}.sig"), net::MAX_SIGNATURE_BYTES)
         .map_err(|e| match e {
             // کانفیگ هست ولی امضا نیست = fail closed (آینهٔ اندروید)
-            e @ net::FetchError::NotFound { .. } => {
-                net::FetchError::Network {
-                    origin: format!("{e}"),
-                    detail: "signature_missing".into(),
-                }
-            }
+            e @ net::FetchError::NotFound { .. } => net::FetchError::Network {
+                origin: format!("{e}"),
+                detail: "signature_missing".into(),
+            },
             other => other,
         })?;
-    Ok((cfg.bytes, sig.bytes, true))
+    Ok((cfg.bytes, sig.bytes))
 }
 
 #[tauri::command]
@@ -611,8 +612,9 @@ async fn measure_speed(state: tauri::State<'_, VpnState>) -> Result<serde_json::
         return Ok(serde_json::json!({ "download_bps": null, "upload_bps": null }));
     };
     tauri::async_runtime::spawn_blocking(move || {
-        // 1 مگابایت؛ timeout داخلی ۸ ثانیه
-        let bps = speed::measure_download_bps(port, 1_000_000).ok();
+        // ۴۰۰ کیلوبایت؛ timeout داخلی ۶ ثانیه. ۱MB روی نودهای آهسته
+        // (چند صد KB/s) عملاً از deadline رد می‌شد و متر همیشه «—» می‌داد.
+        let bps = speed::measure_download_bps(port, 400_000).ok();
         serde_json::json!({ "download_bps": bps, "upload_bps": null })
     })
     .await

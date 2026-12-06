@@ -101,8 +101,9 @@ fn map_candidates_value(parsed: &serde_json::Value) -> Result<serde_json::Value,
         let country_code = item
             .get("country_code")
             .and_then(|v| v.as_str())
-            .unwrap_or("xx")
-            .to_lowercase();
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "xx".to_string());
         let country_name = item
             .get("country")
             .and_then(|v| v.as_str())
@@ -309,6 +310,20 @@ mod tests {
         assert_eq!(locs[0]["address"], "edge1.example.net");
         assert_eq!(locs[0]["port"], 443);
         assert_eq!(countries[0]["country_name"], "Germany");
+    }
+
+    #[test]
+    fn empty_country_code_normalizes_to_xx() {
+        let bytes = candidates_bytes(json!([
+            { "id": "aaa", "config": "vless://u@a.example:443", "country": "Nowhere",
+              "country_code": "", "city": "Somewhere" },
+            { "id": "bbb", "config": "vless://u@b.example:443", "country": "Nowhere",
+              "country_code": "  ", "city": "Elsewhere" }
+        ]));
+        let payload = map_candidates(&bytes).unwrap();
+        let countries = payload["countries"].as_array().unwrap();
+        assert_eq!(countries.len(), 1, "both empty codes group together");
+        assert_eq!(countries[0]["country_code"], "xx");
     }
 
     #[test]

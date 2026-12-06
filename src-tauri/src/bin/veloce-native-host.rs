@@ -140,7 +140,7 @@ fn handle_inner(raw: &[u8]) -> Result<serde_json::Value, String> {
                 .ok()
                 .and_then(|g| g.as_ref().map(|h| h.port()));
             let bps = match port {
-                Some(p) => speed::measure_download_bps(p, 1_000_000).ok(),
+                Some(p) => speed::measure_download_bps(p, 400_000).ok(),
                 None => None,
             };
             Ok(serde_json::json!({
