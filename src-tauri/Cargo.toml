@@ -1,8 +1,11 @@
 [package]
 name = "veloce-vpn"
-version = "1.0.0"
+version = "1.1.0"
 description = "Veloce VPN — desktop client"
 edition = "2021"
+# با دو [[bin]]، باندلر تائوری باید بداند کدام باینری «اپ اصلی» است؛
+# بدون این، نام فایل MSI/NSIS از باینری آخر (veloce-native-host) گرفته می‌شود.
+default-run = "veloce-vpn"
 
 [build-dependencies]
 tauri-build = { version = "1", features = [] }

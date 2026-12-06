@@ -5,7 +5,7 @@ import { ListIcon } from "../components/icons.jsx";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/tauri";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
   const { t, lang, setLang } = useI18n();
