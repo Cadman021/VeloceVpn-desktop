@@ -12,6 +12,12 @@ tauri = { version = "1", features = [ "devtools", "window-close", "window-show",
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# لایهٔ شبکهٔ استاتیک (فاز ۱): fetch فایل‌های بک‌اند + verify امضا
+ureq = { version = "2", default-features = false, features = ["tls"] }
+sha2 = "0.10"
+ed25519-dalek = { version = "2", default-features = false, features = ["fast", "zeroize"] }
+base64 = "0.22"
+
 # فقط ویندوز فعلاً پیاده‌سازی شده (macOS/Linux با networksetup/nmcli بعداً اضافه میشه)
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
