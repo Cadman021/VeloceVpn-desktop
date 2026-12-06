@@ -605,17 +605,45 @@ fn ensure_single_instance() {
 
 /// سرعت واقعی دانلود از داخل تونل (کار 1.6). آپلود فعلاً null است —
 /// عدد جعلی بهتر از اندازه‌گیری غیرواقعی نیست.
+///
+/// نکته: state را از `AppHandle` داخل می‌گیریم (هم‌راستا با بقیهٔ
+/// commandهای async پروژه) تا وابستگی به borrow توأم باشد.
 #[tauri::command]
-async fn measure_speed(state: tauri::State<'_, VpnState>) -> Result<serde_json::Value, String> {
-    let port = state.xray.lock().ok().and_then(|g| g.as_ref().map(|h| h.port()));
+async fn measure_speed(app_handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let port = {
+        let state = app_handle.state::<VpnState>();
+        let guard = state.xray.lock().ok();
+        guard
+            .as_ref()
+            .and_then(|g| g.as_ref().map(|h| h.port()))
+    };
     let Some(port) = port else {
         return Ok(serde_json::json!({ "download_bps": null, "upload_bps": null }));
     };
+    // یک خط وضعیت آخر برای عیب‌یابی (با هر اندازه‌گیری بازنویسی می‌شود
+    // تا فایل رشد نکند)
+    let log_path = app_handle
+        .path_resolver()
+        .app_data_dir()
+        .map(|d| d.join("speed-debug.log"));
     tauri::async_runtime::spawn_blocking(move || {
         // ۴۰۰ کیلوبایت؛ timeout داخلی ۶ ثانیه. ۱MB روی نودهای آهسته
         // (چند صد KB/s) عملاً از deadline رد می‌شد و متر همیشه «—» می‌داد.
-        let bps = speed::measure_download_bps(port, 400_000).ok();
-        serde_json::json!({ "download_bps": bps, "upload_bps": null })
+        let result = speed::measure_download_bps(port, 400_000);
+        if let Some(path) = &log_path {
+            let line = match &result {
+                Ok(b) => format!("OK port={port} bps={b:.0}\n"),
+                Err(e) => format!("ERR port={port} {e}\n"),
+            };
+            let _ = std::fs::write(path, line);
+        }
+        match result {
+            Ok(bps) => serde_json::json!({ "download_bps": bps, "upload_bps": null }),
+            Err(e) => {
+                eprintln!("[speed] probe on port {port} failed: {e}");
+                serde_json::json!({ "download_bps": null, "upload_bps": null })
+            }
+        }
     })
     .await
     .map_err(|e| format!("join: {e}"))

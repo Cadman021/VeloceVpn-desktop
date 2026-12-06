@@ -37,8 +37,9 @@ export default function SpeedMeter({ active }) {
           setDown(data.download_bps ?? null);
           setUp(data.upload_bps ?? null);
         }
-      } catch {
-        /* بی‌سروصدا نادیده گرفته میشه؛ دور بعدی دوباره امتحان میشه */
+      } catch (err) {
+        // برای عیب‌یابی در devtools؛ متر «—» می‌ماند تا دور بعدی
+        console.warn("[speed] measure failed:", err);
       } finally {
         inFlight = false;
       }
