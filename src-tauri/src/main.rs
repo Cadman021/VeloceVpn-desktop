@@ -350,53 +350,224 @@ async fn measure_ping(host: String, port: u16) -> Result<u64, String> {
     .map_err(|e| e.to_string())?
 }
 
-// هندل پردازه‌ی بک‌اند — موقع quit باید صریح kill شود چون
-// std::process::exit دِستراکترها را اجرا نمی‌کند و sidecar یتیم می‌ماند.
-struct BackendChild(std::sync::Mutex<Option<tauri::api::process::CommandChild>>);
+// ── هستهٔ استاتیک (فاز ۱) ────────────────────────────────────────────────
+// دیگر sidecar پایتون، پورت 8000 و توکن Bearer وجود ندارند. داده از
+// فایل‌های استاتیک امضاشدهٔ بک‌اند می‌آید و xray مستقیم توسط همین
+// پردازه اجرا می‌شود (ADR-001 رودمپ).
+use veloce_vpn::{locations, net, signing, xray, xray_config};
 
-fn api_token_path() -> Option<std::path::PathBuf> {
-    // آینه‌ی WRITABLE_DIR بک‌اند: %APPDATA%\Veloce VPN\api_token
-    // (نه app_data_dir تائوری که com.veloce.vpn است!)
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var_os("APPDATA").map(|a| {
-            std::path::PathBuf::from(a)
-                .join("Veloce VPN")
-                .join("api_token")
-        })
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        None
-    }
+/// وضعیت اتصال جاری: هندل xray و متادیتا برای health-check و UI
+struct VpnState {
+    xray: std::sync::Mutex<Option<xray::XrayHandle>>,
+    config_id: std::sync::Mutex<Option<String>>,
+    adblock: AtomicBool,
+}
+
+fn app_data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    app.path_resolver()
+        .app_data_dir()
+        .ok_or_else(|| "no app data dir".to_string())
+}
+
+fn xray_paths(app: &tauri::AppHandle) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let res = app
+        .path_resolver()
+        .resource_dir()
+        .ok_or_else(|| "no resource dir".to_string())?;
+    let exe_name = if cfg!(windows) { "xray.exe" } else { "xray" };
+    Ok((res.join("binaries").join(exe_name), res.join("binaries")))
 }
 
 #[tauri::command]
-async fn get_api_token() -> Result<String, String> {
-    // بک‌اند فایل توکن را موقع استارت می‌سازد؛ اگر هنوز آماده نیست
-    // کمی صبر کن (این همان انتظار لازم برای boot شدن sidecar هم هست).
-    tauri::async_runtime::spawn_blocking(|| {
-        let path = api_token_path().ok_or("unsupported platform")?;
-        for _ in 0..30 {
-            if let Ok(t) = std::fs::read_to_string(&path) {
-                let t = t.trim().to_string();
-                if t.len() >= 16 {
-                    return Ok(t);
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-        Err("backend token not available (is backend running?)".into())
+async fn fetch_locations(app_handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let data_dir = app_data_dir(&app_handle)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        locations::fetch_locations(&data_dir).map(|mut payload| {
+            payload.value["stale"] = serde_json::json!(payload.stale);
+            payload.value
+        })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("join: {e}"))?
+}
+
+#[derive(serde::Serialize)]
+struct ConnectResult {
+    port: u16,
+    adblock_used: bool,
+}
+
+/// دانلود کانفیگ + پاکت امضا. برمی‌گرداند: (کانفیگ، امضا، adblock واقعاً استفاده شد)
+fn fetch_signed_config(
+    config_id: &str,
+    want_adblock: bool,
+) -> Result<(Vec<u8>, Vec<u8>, bool), String> {
+    let path = |suffix: &str| format!("api/v1/xray/{config_id}{suffix}.json");
+
+    if want_adblock {
+        match fetch_config_pair(&path(".adblock")) {
+            Ok(triple) => return Ok(triple), // (config, sig, adblock_used=true)
+            Err(net::FetchError::NotFound { .. }) => {
+                // واریانت adblock برای این سرور منتشر نشده — fallback
+                eprintln!("[connect] adblock variant missing for {config_id}; falling back");
+            }
+            Err(e) => return Err(format!("config_fetch_failed: {e}")),
+        }
+    }
+    let (config_bytes, sig_bytes, adblock_used) =
+        fetch_config_pair(&path("")).map_err(|e| match e {
+            net::FetchError::NotFound { .. } => "config_not_found".to_string(),
+            other => format!("config_fetch_failed: {other}"),
+        })?;
+    Ok((config_bytes, sig_bytes, adblock_used))
+}
+
+fn fetch_config_pair(
+    path: &str,
+) -> Result<(Vec<u8>, Vec<u8>, bool), net::FetchError> {
+    let cfg = net::fetch_bytes(path, net::MAX_CONFIG_BYTES)?;
+    let sig = net::fetch_bytes(&format!("{path}.sig"), net::MAX_SIGNATURE_BYTES)
+        .map_err(|e| match e {
+            // کانفیگ هست ولی امضا نیست = fail closed (آینهٔ اندروید)
+            e @ net::FetchError::NotFound { .. } => {
+                net::FetchError::Network {
+                    origin: format!("{e}"),
+                    detail: "signature_missing".into(),
+                }
+            }
+            other => other,
+        })?;
+    Ok((cfg.bytes, sig.bytes, true))
+}
+
+#[tauri::command]
+async fn connect_to_server(
+    app_handle: tauri::AppHandle,
+    config_id: String,
+    adblock: bool,
+) -> Result<ConnectResult, String> {
+    if !locations::is_valid_config_id(&config_id) {
+        return Err("invalid_config_id".into());
+    }
+    let data_dir = app_data_dir(&app_handle)?;
+    let (xray_exe, asset_dir) = xray_paths(&app_handle)?;
+
+    // اتصال قبلی را قبل از شروع جدید ببند (سوییچ لوکیشن)
+    let state = app_handle.state::<VpnState>();
+    if let Ok(mut guard) = state.xray.lock() {
+        if let Some(mut old) = guard.take() {
+            old.shutdown();
+        }
+    }
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        connect_blocking(&data_dir, &xray_exe, &asset_dir, &config_id, adblock)
+    })
+    .await
+    .map_err(|e| format!("join: {e}"))?;
+
+    match result {
+        Ok((handle, config_id, adblock_used)) => {
+            let port = handle.port();
+            if let Ok(mut guard) = state.xray.lock() {
+                *guard = Some(handle);
+            }
+            if let Ok(mut id) = state.config_id.lock() {
+                *id = Some(config_id);
+            }
+            state.adblock.store(adblock_used, std::sync::atomic::Ordering::SeqCst);
+            Ok(ConnectResult {
+                port,
+                adblock_used,
+            })
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn connect_blocking(
+    data_dir: &std::path::Path,
+    xray_exe: &std::path::Path,
+    asset_dir: &std::path::Path,
+    config_id: &str,
+    want_adblock: bool,
+) -> Result<(xray::XrayHandle, String, bool), String> {
+    // ۱) دانلود کانفیگ و امضا (اگر واریانت adblock نبود، fallback)
+    let (config_bytes, sig_bytes, adblock_used) =
+        fetch_signed_config(config_id, want_adblock)?;
+
+    // ۲) verify امضا روی بایت خام — قبل از هر parse (قرارداد §۱۱)
+    signing::verify_config_signature(&config_bytes, &sig_bytes)
+        .map_err(|e| format!("config_signature_invalid: {e}"))?;
+
+    // ۳) parse پاکت و استخراج کانفیگ سرور
+    let envelope: serde_json::Value = serde_json::from_slice(&config_bytes)
+        .map_err(|_| "config_invalid_json".to_string())?;
+    if envelope.get("status").and_then(|v| v.as_str()) != Some("success") {
+        return Err("config_invalid_json".into());
+    }
+    let server_config = envelope
+        .get("xray_config")
+        .cloned()
+        .ok_or("config_invalid_json")?;
+
+    // ۴) پورت محلی خودمان را انتخاب و کانفیگ را از صفر بسازیم؛
+    //    پورت داخل کانفیگ (10808 اندروید) هرگز اعتماد نمی‌شود.
+    let port = xray::find_free_port(xray::PREFERRED_SOCKS_PORT);
+    let hardened = xray_config::build_desktop_config(&server_config, port)
+        .map_err(|e| format!("config_hardening_failed: {e}"))?;
+
+    // ۵) اجرا و انتظار برای SOCKS
+    let handle = xray::start(xray_exe, asset_dir, &hardened, data_dir, port)
+        .map_err(|e| format!("xray_start_failed: {e}"))?;
+
+    Ok((handle, config_id.to_string(), adblock_used))
+}
+
+#[tauri::command]
+fn disconnect_vpn(state: tauri::State<VpnState>) -> Result<(), String> {
+    if let Ok(mut guard) = state.xray.lock() {
+        if let Some(mut handle) = guard.take() {
+            handle.shutdown();
+        }
+    }
+    if let Ok(mut id) = state.config_id.lock() {
+        *id = None;
+    }
+    state.adblock.store(false, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+struct VpnStatus {
+    running: bool,
+    config_id: Option<String>,
+    adblock: bool,
+    port: Option<u16>,
+}
+
+#[tauri::command]
+fn get_vpn_status(state: tauri::State<VpnState>) -> VpnStatus {
+    let guard = state.xray.lock().ok();
+    let running = guard.as_ref().map(|g| g.is_some()).unwrap_or(false);
+    let port = guard
+        .as_ref()
+        .and_then(|g| g.as_ref())
+        .map(|h| h.port());
+    drop(guard);
+    VpnStatus {
+        running,
+        config_id: state.config_id.lock().ok().and_then(|g| g.clone()),
+        adblock: state.adblock.load(std::sync::atomic::Ordering::SeqCst),
+        port,
+    }
 }
 
 #[cfg(target_os = "windows")]
 fn ensure_single_instance() {
     // پلاگین single-instance برای Tauri v1 روی crates.io نیست، پس با
-    // Named Mutex ویندوز همان کار را می‌کنیم: نمونه دوم به‌جای جنگیدن
-    // سر پورت 8000، فقط خبر می‌دهد و خارج می‌شود.
+    // Named Mutex ویندوز همان کار را می‌کنیم: نمونه دوم فقط خبر می‌دهد
+    // و خارج می‌شود، تا دو نمونه روی SOCKS و رجیستری نجنگند.
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use winapi::shared::winerror::ERROR_ALREADY_EXISTS;
@@ -455,54 +626,18 @@ fn main() {
             get_autostart_state,
             measure_ping,
             register_native_host,
-            get_api_token,
+            fetch_locations,
+            connect_to_server,
+            disconnect_vpn,
+            get_vpn_status,
         ])
         .setup(|app| {
-            app.manage(BackendChild(std::sync::Mutex::new(None)));
+            app.manage(VpnState {
+                xray: std::sync::Mutex::new(None),
+                config_id: std::sync::Mutex::new(None),
+                adblock: AtomicBool::new(false),
+            });
             app.manage(StartupProxyRepair(AtomicBool::new(repair_orphan_proxy())));
-            let log_path = app
-                .path_resolver()
-                .app_data_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join("backend.log");
-            let _ = std::fs::create_dir_all(log_path.parent().unwrap());
-            // rotation ساده: اگر لاگ از ۵MB گذشت، از نو شروع کن
-            if let Ok(meta) = std::fs::metadata(&log_path) {
-                if meta.len() > 5 * 1024 * 1024 {
-                    let _ = std::fs::write(&log_path, "");
-                }
-            }
-
-            match tauri::api::process::Command::new_sidecar("backend") {
-                Ok(cmd) => match cmd.spawn() {
-                    Ok((mut rx, child)) => {
-                        app.state::<BackendChild>().0.lock().map(|mut s| *s = Some(child)).ok();
-                        let log_path = log_path.clone();
-                        tauri::async_runtime::spawn(async move {
-                            use tauri::api::process::CommandEvent;
-                            use std::io::Write;
-                            while let Some(event) = rx.recv().await {
-                                let line = match &event {
-                                    CommandEvent::Stdout(l) => format!("[stdout] {l}\n"),
-                                    CommandEvent::Stderr(l) => format!("[stderr] {l}\n"),
-                                    CommandEvent::Error(e) => format!("[error] {e}\n"),
-                                    CommandEvent::Terminated(p) => format!("[terminated] {p:?}\n"),
-                                    _ => continue,
-                                };
-                                if let Ok(mut f) = std::fs::OpenOptions::new()
-                                    .create(true)
-                                    .append(true)
-                                    .open(&log_path)
-                                {
-                                    let _ = f.write_all(line.as_bytes());
-                                }
-                            }
-                        });
-                    }
-                    Err(e) => eprintln!("[backend] failed to spawn sidecar: {e}"),
-                },
-                Err(e) => eprintln!("[backend] failed to create sidecar command: {e}"),
-            }
             Ok(())
         })
         .system_tray(build_tray())
@@ -526,18 +661,13 @@ fn main() {
                     // برمی‌گردیم و خروج در ترد پس‌زمینه انجام می‌شود.
                     let handle = app.clone();
                     std::thread::spawn(move || {
-                        // بک‌اند PyInstaller تک‌فایل = درخت پردازه (bootloader +
-                        // worker یویکورن + نوه‌ی xray). kill ساده فقط والد را
-                        // می‌کشد و پورت 8000 یتیم می‌ماند؛ پس درخت همان PID را
-                        // هدفمند می‌کشیم (نه /IM سراسری که پردازه دیگران را می‌زد).
-                        if let Some(state) = handle.try_state::<BackendChild>() {
-                            let child = state.0.lock().map(|mut g| g.take()).unwrap_or(None);
-                            if let Some(child) = child {
-                                let pid = child.pid();
-                                let _ = std::process::Command::new("taskkill")
-                                    .args(["/PID", &pid.to_string(), "/T", "/F"])
-                                    .output();
-                                let _ = child.kill();
+                        // xray را صریح ببند؛ std::process::exit دِستراکترها
+                        // را اجرا نمی‌کند و xray یتیم روی SOCKS می‌ماند.
+                        if let Some(state) = handle.try_state::<VpnState>() {
+                            if let Ok(mut guard) = state.xray.lock() {
+                                if let Some(mut h) = guard.take() {
+                                    h.shutdown();
+                                }
                             }
                         }
                         #[cfg(target_os = "windows")]

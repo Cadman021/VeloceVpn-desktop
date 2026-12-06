@@ -5,6 +5,7 @@
 //! fetch استاتیک، verify امضا، سخت‌سازی کانفیگ و lifecycle ایکس‌ری.
 //! «یک منبع حقیقت» برای مدل اعتماد دسکتاپ.
 
+pub mod locations;
 pub mod net;
 pub mod signing;
 pub mod xray;

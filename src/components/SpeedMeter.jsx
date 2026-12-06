@@ -27,8 +27,10 @@ export default function SpeedMeter({ active }) {
       try {
         const data = await api.getSpeed();
         if (!cancelled) {
-          setDown(data.download_bps ?? 0);
-          setUp(data.upload_bps ?? 0);
+          // null = اندازه‌گیری در دسترس نیست؛ صادقانه "—" نشان بده،
+          // نه 0 B/s گمراه‌کننده
+          setDown(data.download_bps ?? null);
+          setUp(data.upload_bps ?? null);
         }
       } catch {
         /* بی‌سروصدا نادیده گرفته میشه؛ دور بعدی دوباره امتحان میشه */

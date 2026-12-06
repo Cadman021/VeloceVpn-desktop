@@ -9,7 +9,8 @@ import {
   ensureBackendReady,
 } from "../platform.js";
 
-const LOCAL_SOCKS_PORT = 27080; // باید با LOCAL_SOCKS_PORT در config.py بک‌اند یکی باشه
+// پورت SOCKS دیگر ثابت فرض نمی‌شود؛ Rust در لحظهٔ connect پورت آزاد
+// انتخاب می‌کند و همان را برمی‌گرداند.
 
 const MAX_RECENTS = 10;
 const HEALTH_CHECK_INTERVAL_MS = 10000;
@@ -95,17 +96,16 @@ export function useVpnConnection({ showToast }) {
   const attemptAutoReconnect = useCallback(async () => {
     if (!selectedConfigIdRef.current) return;
     try {
-      const res = await api.startProxy(selectedConfigIdRef.current, false);
-      if (res.ok) {
-        isReconnectingRef.current = false;
-        setIsReconnecting(false);
-        setStatusText("Connected");
-        showToast("Reconnected", "success");
-      } else if (res.status === 404) {
+      await api.startProxy(selectedConfigIdRef.current, false);
+      isReconnectingRef.current = false;
+      setIsReconnecting(false);
+      setStatusText("Connected");
+      showToast("Reconnected", "success");
+    } catch (err) {
+      if (err?.message === "config_not_found") {
         handleLocationGone();
       }
-    } catch {
-      /* بک‌اند هنوز پایینه، دور بعدی health-check دوباره امتحان می‌کنه */
+      /* خطای گذرا: دور بعدی health-check دوباره امتحان می‌کند */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showToast]);
@@ -170,8 +170,8 @@ export function useVpnConnection({ showToast }) {
 
     setStatusText("Connecting...");
 
-    // بک‌اند ممکن است هنوز در حال بوت سرد باشد (extract + اسکن AV)؛
-    // بدون انتظار، اولین connect بعد از لانچ/نصب همیشه fail می‌خورد.
+    // در معماری جدید بک‌اند محلی وجود ندارد؛ native host در افزونه
+    // ممکن است هنوز بالا نیامده باشد.
     const backendReady = await ensureBackendReady();
     if (!backendReady) {
       setStatusText("Disconnected");
@@ -182,28 +182,25 @@ export function useVpnConnection({ showToast }) {
     const wantAdblock = adblockOnRef.current && adblockAvailableRef.current;
 
     try {
-      const res = await api.startProxy(selectedConfigIdRef.current, wantAdblock);
+      // Rust کانفیگ را fetch + verify + سخت‌سازی می‌کند و xray را اجرا
+      // می‌کند؛ پورت واقعی SOCKS برمی‌گردد (پورت کانفیگ اعتماد نمی‌شود).
+      const started = await api.startProxy(selectedConfigIdRef.current, wantAdblock);
+      const port = started?.port;
+      if (!port) throw new Error("start_failed");
 
-      if (res.status === 404) {
-        setStatusText("Disconnected");
-        handleLocationGone();
-        return false;
-      }
-      if (!res.ok) throw new Error("start_failed");
-
-      const data = await res.json();
-      if (data.adblock_downgraded) {
+      if (started.adblock_used === false && wantAdblock) {
         setAdblockOn(false);
         showToast("AdBlock unavailable right now — connected without it", "error", 3000);
       }
 
-      const reply = await enableSystemProxy(LOCAL_SOCKS_PORT, bypassDomainsRef.current, {
+      const reply = await enableSystemProxy(port, bypassDomainsRef.current, {
         configId: selectedConfigIdRef.current,
-        adblock: wantAdblock,
+        adblock: !!started.adblock_used,
       });
       if (reply?.success === false) {
         showToast("Failed to enable proxy", "error");
         setStatusText("Disconnected");
+        await api.stopProxy().catch(() => {});
         return false;
       }
 
@@ -214,10 +211,20 @@ export function useVpnConnection({ showToast }) {
       return true;
     } catch (err) {
       setStatusText("Disconnected");
-      showToast(
-        err.message === "start_failed" ? "Failed to start — check backend" : "Backend is offline",
-        "error",
-      );
+      const msg = String(err?.message || "");
+      if (msg === "config_not_found") {
+        handleLocationGone();
+      } else if (msg.startsWith("config_signature_invalid")) {
+        showToast("Config signature invalid — rejected for your safety", "error", 4000);
+      } else if (msg.startsWith("config_fetch_failed")) {
+        showToast("Could not reach the config service — check your internet", "error", 4000);
+      } else if (msg.startsWith("xray_start_failed")) {
+        showToast("Failed to start the tunnel engine", "error", 4000);
+      } else {
+        showToast("Backend is offline", "error");
+      }
+      // اگر xray بالا آمده ولی پروکسی خورده به خطا، تمیز ببند
+      await api.stopProxy().catch(() => {});
       return false;
     }
   }, [fetchRealIP, handleLocationGone, showToast, startHealthCheck, startTimer, updateConnected]);
@@ -279,17 +286,16 @@ export function useVpnConnection({ showToast }) {
 
     try {
       const wantAdblock = adblockOnRef.current && adblockAvailableRef.current;
-      const res = await api.startProxy(newId, wantAdblock);
-      if (!res.ok) throw new Error("switch_failed");
-      const data = await res.json();
-      if (data.adblock_downgraded) {
+      const started = await api.startProxy(newId, wantAdblock);
+      if (!started?.port) throw new Error("switch_failed");
+      if (started.adblock_used === false && wantAdblock) {
         setAdblockOn(false);
         showToast("AdBlock unavailable — connected without it", "error", 3000);
       }
 
-      const reply = await enableSystemProxy(LOCAL_SOCKS_PORT, bypassDomainsRef.current, {
+      const reply = await enableSystemProxy(started.port, bypassDomainsRef.current, {
         configId: newId,
-        adblock: wantAdblock,
+        adblock: !!started.adblock_used,
       });
       setIsTransitioning(false);
       if (reply?.success === false) {

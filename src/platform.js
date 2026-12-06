@@ -83,55 +83,18 @@ export async function getSystemProxyState() {
   return { isActive: false };
 }
 
-export async function ensureBackendRunning() {
+export async function ensureBackendReady() {
+  // در معماری جدید بک‌اند محلی وجود ندارد (فاز ۱). در افزونه فقط
+  // بررسی می‌کنیم native host زنده است؛ در دسکتاپ همیشه آماده‌ایم.
   if (isExtension()) {
     return new Promise((resolve) => {
-      chrome.runtime.sendMessage({ action: "ENSURE_BACKEND" }, (res) => {
-        resolve(!!res?.success);
+      chrome.runtime.sendMessage({ action: "PING" }, (res) => {
+        if (chrome.runtime.lastError) resolve(false);
+        else resolve(!!res?.success);
       });
     });
   }
   return true;
-}
-
-// صبر تا بک‌اند واقعاً سرو بده (نه فقط spawn شده باشد).
-// بوت سرد (extract پای‌اینستالر + اسکن AV) ممکن است ده‌ها ثانیه طول بکشد؛
-// بدون این انتظار، اولین connect/لود لوکیشن با «Backend is offline» می‌خورد.
-// هر پاسخ HTTP (حتی 401) یعنی «زنده است». false = بعد از timeout هنوز مرده.
-const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
-
-export async function ensureBackendReady(timeoutMs = 20000) {
-  const deadline = Date.now() + timeoutMs;
-  if (isExtension()) {
-    await ensureBackendRunning().catch(() => false);
-  }
-  while (Date.now() < deadline) {
-    try {
-      let headers = {};
-      try {
-        const token = await getApiToken();
-        if (token) headers = { Authorization: `Bearer ${token}` };
-      } catch {
-        /* توکن هنوز نیست؛ بدون هدر پروب کن (401 هم قبوله) */
-      }
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
-      try {
-        await fetch(`${API_BASE_URL}/proxy/status?t=${Date.now()}`, {
-          cache: "no-store",
-          headers,
-          signal: controller.signal,
-        });
-        return true; // هر پاسخی (200 یا 401) = بک‌اند بالا آمده
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch {
-      /* هنوز بوت نشده؛ ادامه بده */
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  return false;
 }
 
 // ── شناسه‌ی افزونه ────────────────────────────────────────────────────────
@@ -152,34 +115,6 @@ export function getExtensionId() {
   // با یک هشدار رد می‌شود (به‌جای رجیستر با ID غلط).
   const id = import.meta.env.VITE_EXTENSION_ID;
   return typeof id === "string" && id.length === 32 ? id : null;
-}
-
-// ── توکن احراز هویت بک‌اند (موج ۱ امنیتی) ────────────────────────────────
-// بک‌اند توکن را در %APPDATA%/Veloce VPN/api_token نگه می‌دارد؛ دسکتاپ از
-// طریق invoke و پاپ‌آپ افزونه از طریق background (نیتیو-هاست) می‌خواند.
-let _tauriToken = null;
-let _extToken = null;
-
-export async function getApiToken(refresh = false) {
-  if (isTauri()) {
-    if (!refresh && _tauriToken) return _tauriToken;
-    const { invoke } = await import("@tauri-apps/api/tauri");
-    // تا ~۱۵ ثانیه صبر می‌کند تا بک‌اند بوت شود و فایل را بسازد
-    _tauriToken = await invoke("get_api_token");
-    return _tauriToken;
-  }
-  if (isExtension()) {
-    if (!refresh && _extToken) return _extToken;
-    const res = await new Promise((resolve) => {
-      chrome.runtime.sendMessage({ action: "GET_API_TOKEN" }, (r) => resolve(r));
-    });
-    if (res?.token) {
-      _extToken = res.token;
-      return _extToken;
-    }
-    throw new Error("no_token");
-  }
-  throw new Error("Unsupported platform");
 }
 
 // ── ذخیره‌سازی (Storage) ─────────────────────────────────────────────────
@@ -221,7 +156,6 @@ export const platform = {
   enableSystemProxy,
   disableSystemProxy,
   getSystemProxyState,
-  getApiToken,
   ensureBackendReady,
   storageGet,
   storageSet,

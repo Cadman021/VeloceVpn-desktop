@@ -12,15 +12,6 @@
   "tauri": {
     "allowlist": {
       "all": false,
-      "dialog": {
-        "open": true
-      },
-      "shell": {
-        "all": false,
-        "sidecar": true,
-        "scope": [{ "name": "binaries/backend", "sidecar": true }]
-      },
-      "process": { "all": false, "exit": true },
       "window": {
         "all": false,
         "close": true,
@@ -34,7 +25,6 @@
       "identifier": "com.veloce.vpn",
       "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
       "targets": ["msi", "nsis"],
-      "externalBin": ["binaries/backend"],
       "resources": [
         "binaries/veloce-native-host.exe",
         "binaries/xray.exe",

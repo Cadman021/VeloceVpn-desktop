@@ -1,122 +1,73 @@
-import { getApiToken } from "./platform.js";
+// src/api.js — لایهٔ دادهٔ جدید (فاز ۱، کار 1.5)
+//
+// دیگر HTTP محلی روی پورت ۸۰۰۰ و توکن Bearer وجود ندارد.
+// - دسکتاپ: همه‌چیز از commandهای Rust می‌آید (fetch استاتیک + verify امضا
+//   + اجرای xray داخل خود اپ).
+// - افزونه: همان کارها از طریق native messaging (اَکشن‌های NEW-NATIVE).
 
-export const API_BASE = "http://127.0.0.1:8000/api/v1";
-
-let cachedToken = null;
-
-async function authHeaders() {
-  if (!cachedToken) {
-    try {
-      cachedToken = await getApiToken();
-    } catch {
-      cachedToken = null;
-    }
-  }
-  return cachedToken ? { Authorization: `Bearer ${cachedToken}` } : {};
+function invokeTauri(cmd, args = {}) {
+  return import("@tauri-apps/api/tauri").then((m) => m.invoke(cmd, args));
 }
 
-// fetch بدون timeout روی کانکشنِ نیم‌باز برای همیشه قفل می‌کند (همان
-// «Loading locations...» بی‌نهایت). همه‌ی فراخوانی‌ها از این مسیر می‌گذرند.
-function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...options, signal: controller.signal }).finally(() =>
-    clearTimeout(timer),
-  );
-}
-
-// همه‌ی فراخوانی‌های بک‌اند باید توکن loopback را بفرستند (از موج ۱ امنیتی).
-// روی 401 یک بار توکن را تازه می‌کنیم و retry می‌زنیم (چرخش توکن بعد از
-// ری‌استارت بک‌اند). ipify بیرونی است و از این مسیر رد نمی‌شود.
-async function authedFetch(url, options = {}, timeoutMs = 15000) {
-  const merged = {
-    ...options,
-    headers: { ...(options.headers || {}), ...(await authHeaders()) },
-  };
-  let res;
-  try {
-    res = await fetchWithTimeout(url, merged, timeoutMs);
-  } catch (err) {
-    if (err?.name === "AbortError") {
-      const timeoutErr = new Error("request_timeout");
-      timeoutErr.status = 0;
-      throw timeoutErr;
-    }
-    throw err;
-  }
-  if (res.status === 401) {
-    try {
-      cachedToken = await getApiToken(true);
-    } catch {
-      cachedToken = null;
-    }
-    try {
-      res = await fetchWithTimeout(
-        url,
-        {
-          ...options,
-          headers: {
-            ...(options.headers || {}),
-            ...(cachedToken ? { Authorization: `Bearer ${cachedToken}` } : {}),
-          },
-        },
-        timeoutMs,
-      );
-    } catch (err) {
-      if (err?.name === "AbortError") {
-        const timeoutErr = new Error("request_timeout");
-        timeoutErr.status = 0;
-        throw timeoutErr;
+function nativeSend(action, payload = {}) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ action, ...payload }, (res) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+      } else if (res && (res.ok === false || res.success === false)) {
+        reject(new Error(res.error || "native_failed"));
+      } else {
+        resolve(res?.data ?? res);
       }
-      throw err;
-    }
-  }
-  return res;
-}
-
-async function asJson(res) {
-  if (!res.ok) {
-    const err = new Error("request_failed");
-    err.status = res.status;
-    throw err;
-  }
-  return res.json();
+    });
+  });
 }
 
 export const api = {
-  getLocations: () => authedFetch(`${API_BASE}/locations`).then(asJson),
+  // {countries: [...], count, stale}
+  getLocations: () => {
+    if (isTauriRuntime()) return invokeTauri("fetch_locations");
+    return nativeSend("GET_LOCATIONS");
+  },
 
-  refreshPing: () =>
-    authedFetch(`${API_BASE}/locations/refresh-ping`, { method: "POST" }).then(asJson),
+  // {port, adblock_used} — خطاها کد پایدار برمی‌گردانند:
+  // config_not_found / config_signature_invalid / config_fetch_failed /
+  // xray_start_failed
+  startProxy: (configId, adblock) => {
+    if (isTauriRuntime()) {
+      return invokeTauri("connect_to_server", { configId, adblock });
+    }
+    return nativeSend("CONNECT", { configId, adblock });
+  },
 
-  startProxy: (configId, adblock) =>
-    authedFetch(
-      `${API_BASE}/proxy/start?config_id=${encodeURIComponent(configId)}&adblock=${adblock}`,
-      { method: "POST" },
-    ),
+  stopProxy: () => {
+    if (isTauriRuntime()) return invokeTauri("disconnect_vpn");
+    return nativeSend("DISCONNECT").catch(() => null);
+  },
 
-  stopProxy: () =>
-    authedFetch(`${API_BASE}/proxy/stop`, { method: "POST" }).catch(() => null),
+  // {running, config_id, adblock, port}
+  proxyStatus: () => {
+    if (isTauriRuntime()) return invokeTauri("get_vpn_status");
+    return nativeSend("STATUS");
+  },
 
-  proxyStatus: () =>
-    authedFetch(`${API_BASE}/proxy/status?t=${Date.now()}`, { cache: "no-store" }).then(asJson),
-
-  adblockAvailable: () =>
-    authedFetch(`${API_BASE}/adblock/available?t=${Date.now()}`, { cache: "no-store" })
-      .then(asJson)
-      .then((d) => !!d.available)
-      .catch(() => true), // مطمئن نیستیم؛ بذار سرور خودش تصمیم بگیره
+  // در معماری جدید «در دسترس بودن» adblock per-server است و در لحظهٔ
+  // connect تشخیص داده می‌شود (downgrade). همیشه true.
+  adblockAvailable: async () => true,
 
   fetchRealIp: () =>
     fetch(`https://api.ipify.org?format=json&t=${Date.now()}`)
-      .then(asJson)
+      .then((r) => {
+        if (!r.ok) throw new Error("ip_fetch_failed");
+        return r.json();
+      })
       .then((d) => d.ip)
       .catch(() => "Unknown"),
 
-  // نکته‌ی مهم: بدون cache: "no-store" و timestamp، مرورگر توی webview
-  // چون URL دقیقاً یکسانه، همون پاسخ اولیه (که همیشه صفر است چون بک‌اند
-  // هنوز نمونه‌ی دومی برای محاسبه‌ی delta نداره) رو برای همیشه cache
-  // می‌کنه — دقیقاً همون علتِ "روی صفر گیر کردن".
-  getSpeed: () =>
-    authedFetch(`${API_BASE}/proxy/speed?t=${Date.now()}`, { cache: "no-store" }, 6000).then(asJson),
+  // عدد واقعی سرعت در کامیت ۱٫۶ وصل می‌شود؛ فعلاً n/a صادقانه
+  getSpeed: async () => ({ download_bps: null, upload_bps: null }),
 };
+
+function isTauriRuntime() {
+  return typeof window !== "undefined" && "__TAURI_METADATA__" in window;
+}
