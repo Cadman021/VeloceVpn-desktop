@@ -31,6 +31,24 @@ function AppShell() {
       .catch((err) => console.error("❌ register_native_host failed:", err));
   }, []);
 
+  // اگر اجرای قبلی (کرش / kill) پروکسی سیستم را روی یک پورت مرده جا گذاشته
+  // باشد، Rust در استارتاپ آن را خاموش کرده؛ یک بار به کاربر بگوییم.
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke("take_startup_repair")
+      .then((repaired) => {
+        if (repaired) {
+          showToast(
+            "A broken system proxy left by a previous crash was removed",
+            "error",
+            4000,
+          );
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const handler = () => setScreen("locations");
     window.addEventListener("veloce:location-gone", handler);

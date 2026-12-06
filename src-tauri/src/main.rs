@@ -3,7 +3,6 @@
 use tauri::{
     CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, SystemTrayMenuItem,
 };
-use tauri::api::dialog::blocking::FileDialogBuilder;
 
 #[cfg(target_os = "windows")]
 mod win_proxy {
@@ -59,6 +58,27 @@ mod win_proxy {
             }
         }
         false
+    }
+
+    pub fn proxy_server() -> Option<String> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        hkcu.open_subkey(SETTINGS_PATH)
+            .ok()?
+            .get_value::<String, _>("ProxyServer")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    /// فقط پورتِ جفت‌شده با «127.0.0.1:port» را برمی‌گرداند؛ شکل‌های دیگر
+    /// (مثل «http=…;https=…» یا پروکسیِ روی شبکه) به ما ربطی ندارند.
+    pub fn loopback_proxy_port() -> Option<u16> {
+        let server = proxy_server()?;
+        let (host, port) = server.rsplit_once(':')?;
+        if !host.eq_ignore_ascii_case("127.0.0.1") && host != "localhost" {
+            return None;
+        }
+        port.parse().ok()
     }
 
     // بعد از تغییر رجیستری، ویندوز رو مجبور می‌کنیم فوراً reload کنه؛
@@ -136,16 +156,6 @@ fn get_autostart_state() -> bool {
 }
 
 #[tauri::command]
-fn select_app_file() -> Option<String> {
-    let file = FileDialogBuilder::new()
-        .add_filter("Executable Files (*.exe)", &["exe"])
-        .set_title("انتخاب برنامه برای بای‌پاس")
-        .pick_file();
-
-    file.map(|p| p.to_string_lossy().to_string())
-}
-
-#[tauri::command]
 fn enable_system_proxy(port: u16, bypass_list: Vec<String>) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -180,6 +190,53 @@ fn get_system_proxy_state() -> bool {
     {
         false
     }
+}
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// فلگ یک‌بارمصرف: اگر در استارتاپ پروکسیِ یتیم پاک شد، اینجا true می‌شود
+/// تا UI یک بار به کاربر هشدار بدهد.
+struct StartupProxyRepair(AtomicBool);
+
+/// (فاز ۰ / F-04) اگر اپ با kill -9 یا کرش تمام شده باشد، رجیستری پروکسی
+/// سیستم روی یک پورتِ مرده باقی می‌ماند و کل ویندوز عملاً بی‌اینترنت می‌شود.
+/// در استارتاپ: اگر پروکسیِ loopback روشن است ولی هیچ‌کس روی آن پورت سرو
+/// نمی‌دهد، آن را خاموش می‌کنیم و true برمی‌گردانیم. اگر پورت زنده است
+/// (مثلاً پروکسیِ خودِ کاربر)، دست نمی‌زنیم.
+fn repair_orphan_proxy() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        if !win_proxy::is_active() {
+            return false;
+        }
+        let Some(port) = win_proxy::loopback_proxy_port() else {
+            return false; // شکل دیگری از ProxyServer؛ مال ما نیست
+        };
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        let dead = std::net::TcpStream::connect_timeout(
+            &addr,
+            std::time::Duration::from_millis(1500),
+        )
+        .is_err();
+        if dead {
+            let _ = win_proxy::disable();
+            eprintln!(
+                "[startup] orphan system proxy on 127.0.0.1:{port} pointed at a dead socket — disabled"
+            );
+            true
+        } else {
+            false
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+fn take_startup_repair(state: tauri::State<StartupProxyRepair>) -> bool {
+    state.0.swap(false, Ordering::SeqCst)
 }
 
 #[tauri::command]
@@ -392,8 +449,8 @@ fn main() {
             enable_system_proxy,
             disable_system_proxy,
             get_system_proxy_state,
+            take_startup_repair,
             set_tray_connected,
-            select_app_file,
             set_autostart,
             get_autostart_state,
             measure_ping,
@@ -402,6 +459,7 @@ fn main() {
         ])
         .setup(|app| {
             app.manage(BackendChild(std::sync::Mutex::new(None)));
+            app.manage(StartupProxyRepair(AtomicBool::new(repair_orphan_proxy())));
             let log_path = app
                 .path_resolver()
                 .app_data_dir()
