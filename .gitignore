@@ -35,3 +35,13 @@ Thumbs.db
 .vscode/
 *.log
 .sidecar-download/
+
+# ── Private planning ────────────────────────────────────────
+# رودمپ برنامه (بک‌اند + دسکتاپ/افزونه + اندروید) عمداً منتشر نمی‌شود.
+ROADMAP.fa.md
+
+# ── Local agent tooling ─────────────────────────────────────
+# نصب محلی skillها و تنظیمات کلاینت‌های کدنویسی؛ جزو محصول نیست.
+.agents/
+.claude/
+skills-lock.json
