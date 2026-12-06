@@ -7,4 +7,5 @@
 
 pub mod net;
 pub mod signing;
+pub mod xray;
 pub mod xray_config;
