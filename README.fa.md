@@ -10,18 +10,18 @@
   <a href="README.md">English</a> · <b>فارسی</b>
 </p>
 
-یک کلاینت سبک VPN برای ویندوز که با **Tauri**، **React** و یک sidecar پایتونی نوشته شده و موتور آن [Xray-core](https://github.com/XTLS/Xray-core) است — به‌همراه یک افزونه‌ی کروم/اج که دقیقاً از همان رابط کاربری استفاده می‌کند.
+یک کلاینت سبک VPN برای ویندوز که با **Tauri** و **React** نوشته شده و موتور آن [Xray-core](https://github.com/XTLS/Xray-core) است که مستقیم از Rust اجرا می‌شود — به‌همراه یک افزونه‌ی کروم/اج که دقیقاً از همان رابط کاربری استفاده می‌کند.
 
-برنامه لیست سرورهای تست‌شده را از بک‌اند Veloce می‌گیرد، از طریق پروکسی SOCKS محلی روی `127.0.0.1:27080` وصل می‌شود و ترافیک را از آن مسیر عبور می‌دهد:
+برنامه لیست سرورهای تست‌شده را از بک‌اند Veloce می‌گیرد، **هر کانفیگ Xray را با امضای Ed25519 پیش از استفاده راستی‌آزمایی می‌کند**، از طریق پروکسی SOCKS محلی روی `127.0.0.1` وصل می‌شود و ترافیک را از آن مسیر عبور می‌دهد:
 
 | نسخه | نحوه‌ی عبور ترافیک |
 |---|---|
 | **دسکتاپ (ویندوز)** | سراسری: پروکسی سیستمی ویندوز (`HKCU\…\Internet Settings`) — یعنی بیشتر برنامه‌ها، نه فقط مرورگر |
 | **افزونه مرورگر** | فقط `chrome.proxy`: مرورگر از تونل رد می‌شود، بقیه برنامه‌ها دست‌نخورده |
 
-هر دو از یک رابط کاربری React، یک API بک‌اند و یک فرمت کانفیگ Xray استفاده می‌کنند.
+هر دو از یک رابط کاربری React، همان فایل‌های استاتیکِ امضاشده و یک فرمت کانفیگ Xray استفاده می‌کنند.
 
-> **وضعیت:** فعلاً فقط ویندوز، نسخه ۱.۰.۰. مک و لینوکس اسکلت دارند ولی لایه‌ی پروکسی پیاده‌سازی نشده (کلاینت در آن پلتفرم‌ها خطای واضح «پشتیبانی نمی‌شود» برمی‌گرداند).
+> **وضعیت:** فعلاً فقط ویندوز، نسخه ۱.۱.۰. مک و لینوکس اسکلت دارند ولی لایه‌ی پروکسی پیاده‌سازی نشده (کلاینت در آن پلتفرم‌ها خطای واضح «پشتیبانی نمی‌شود» برمی‌گرداند).
 
 ---
 
@@ -45,14 +45,16 @@
 
 - اتصال و قطع با یک کلیک، همراه با انتخاب لوکیشن گروه‌بندی‌شده بر اساس کشور و شهر
 - تست پینگ برای یک سرور یا همه‌ی سرورها، به‌علاوه‌ی میان‌بر «بهترین سرور»
-- نمایش زنده‌ی سرعت و پینگ
+- نمایش زنده‌ی سرعت و پینگ (سرعت واقعاً از داخل تونل اندازه‌گیری می‌شود)
 - لیست استثنا (Bypass): دامنه‌هایی که نباید از پروکسی رد شوند — دسکتاپ روی پروکسی سیستمی اعمال می‌کند و افزونه روی `chrome.proxy`
-- کانفیگ جداگانه برای حذف تبلیغات (`*.adblock.json` روی بک‌اند)
+- کانفیگ جداگانه برای حذف تبلیغات (`*.adblock.json` روی بک‌اند)، با downgrade خودکار وقتی سروری واریانت adblock ندارد
 - آیکون system tray با نشانگر وضعیت اتصال؛ بستن پنجره فقط آن را مخفی می‌کند تا یک کلیک اشتباه تونل را قطع نکند
 - اجرای خودکار در هنگام روشن شدن ویندوز (اختیاری)
 - تم تاریک/روشن و رابط کاربری به انگلیسی، فارسی، فرانسوی، چینی و روسی، با چیدمان واقعی راست‌به‌چپ برای فارسی
-- محافظ تک‌نمونه‌ای و پاک‌سازی sidecar: با خروج، درخت پردازه‌ی بک‌اند (هم worker یویکورن و هم Xray) کشته می‌شود و پورت ۸۰۰۰ یتیم نمی‌ماند
-- بک‌اند فقط روی loopback گوش می‌دهد و هر فراخوانی API یک توکن اختصاصی هر نصب همراه دارد که در زمان استارت ساخته می‌شود
+- **بدون پایتون، بدون API محلی، بدون پورت ۸۰۰۰**: کلاینت مستقیم فایل‌های استاتیک را می‌گیرد و خودش Xray را اجرا می‌کند
+- **راستی‌آزمایی امضای Ed25519**: هر کانفیگ روی بایت‌های خام (sha256 + کلید پین‌شده) قبل از parse بررسی می‌شود؛ کانفیگ بدون امضا یا دستکاری‌شده رد می‌شود
+- کش آفلاین: آخرین لیست تأییدشده بدون اینترنت هم لود می‌شود، با برچسب واضح «قدیمی»
+- محافظ تک‌نمونه‌ای و خروج تمیز: با خروج، Xray کشته می‌شود و هیچ پروکسی یتیم یا پورت مرده باقی نمی‌ماند
 
 ---
 
@@ -75,48 +77,53 @@ _هنوز اسکرین‌شاتی افزوده نشده است._
 ```
 ┌──────────────────────── Veloce VPN (پوسته Tauri، Rust) ───────────────────────┐
 │  رابط کاربری React (همان کدِ افزونه)                                          │
-│      │ invoke()                    │ fetch + توکن Bearer                      │
-│      ▼                             ▼                                          │
-│  دستورهای Rust                http://127.0.0.1:8000/api/v1  ─┐                │
-│  · پروکسی سیستمی (رجیستری)                                    │                │
-│  · tray / اجرای خودکار / ثبت نیتیو-هاست                       │                │
-│  · خواندن فایل توکن                                           │                │
-│      │ spawn (sidecar)                                        │                │
-│      ▼                                                        ▼                │
-│  backend.exe (بسته PyInstaller)  ──اجرا──▶  xray.exe (SOCKS ۲۷۰۸۰)            │
+│      │ invoke()                                                              │
+│      ▼                                                                       │
+│  دستورهای Rust                                                               │
+│  · fetch استاتیک (چند مبدأ، timeout، سقف بایت)                               │
+│  · راستی‌آزمایی امضای Ed25519 (بایت خام، کلید پین‌شده)                        │
+│  · سخت‌سازی کانفیگ (بازسازی allowlist، پورت SOCKS خودمان)                     │
+│  · lifecycle ایکس‌ری (اجرا، انتظار، kill درخت، پاک‌سازی فایل موقت)            │
+│  · پروکسی سیستمی (رجیستری) / tray / اجرای خودکار / ثبت نیتیو-هاست            │
+│      │ اجرا                                                                  │
+│      ▼                                                                       │
+│  xray.exe (منبع بسته‌بندی‌شده، SOCKS روی پورتی که Rust انتخاب کرده)            │
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-افزونه از طریق یک **native messaging host** (`veloce-native-host.exe` که با نام
-`com.veloce.vpn` ثبت می‌شود) به همان بک‌اند وصل می‌شود؛ این تنها راه مجازِ گفت‌وگوی
-افزونه‌ی مرورگر با یک پردازه‌ی محلی است.
+افزونه همان کارها را از طریق یک **native messaging host** انجام می‌دهد
+(`veloce-native-host.exe` که با نام `com.veloce.vpn` ثبت می‌شود) و از همان
+هستهٔ Rust ساخته می‌شود. بین اجزای اپ هیچ HTTP محلی وجود ندارد: دسکتاپ از
+دستورهای Tauri و افزونه از native messaging استفاده می‌کند.
 
 ### ساختار ریپو
 
 ```
 src/                    رابط کاربری مشترک React (کامپوننت‌ها، صفحات، i18n، لایه‌ی پلتفرم)
 src/background.js       service worker افزونه (chrome.proxy + native messaging)
-src-tauri/src/main.rs   Rust: پروکسی رجیستری، tray، اجرای خودکار، sidecar، نیتیو-هاست
+src-tauri/src/lib.rs    هستهٔ مشترک Rust: net، signing، xray_config، xray، locations، speed
+src-tauri/src/main.rs   اپ دسکتاپ: دستورهای Tauri، پروکسی رجیستری، tray، اجرای خودکار
+src-tauri/src/bin/veloce-native-host.rs   نیتیو-هاست افزونه (همان هسته)
 src-tauri/tauri.conf.json
-scripts/                اسکریپت‌های بیلد (افزونه، فرانت، sidecar بک‌اند، نیتیو-هاست)
+scripts/                اسکریپت‌های بیلد (افزونه، فرانت، رانتایم xray، نیتیو-هاست)
 manifest.config.js      مانیفست MV3؛ کلید عمومی در زمان بیلد تزریق می‌شود
-.github/workflows/      CI (بیلد + گاردِ سکرت) و خط انتشار تگ
+.github/workflows/      CI (بیلد + تست + گاردِ سکرت) و خط انتشار تگ
 ```
 
 ### مسیر فایل‌ها در زمان اجرا
 
 | مسیر | کاربرد |
 |---|---|
-| `%APPDATA%\Veloce VPN\api_token` | توکن Bearer که بک‌اند در اولین استارت می‌سازد |
 | `%APPDATA%\com.veloce.vpn\veloce-native-host-manifest.json` | مانیفست نیتیو-مسجینگ که برنامه می‌نویسد |
-| `%APPDATA%\com.veloce.vpn\backend.log` | خروجی stdout/stderr بک‌اند، با چرخش در ۵ مگابایت |
+| `%APPDATA%\com.veloce.vpn\candidates-cache.json` | آخرین لیست سرورهای تأییدشده، برای fallback آفلاین |
+| `%APPDATA%\com.veloce.vpn\xray-current.json` | کانفیگ سخت‌سازی‌شدهٔ تونل در حال اجرا؛ با توقف حذف می‌شود |
 
 ---
 
 ## نصب
 
 ۱. صفحه‌ی [Releases](https://github.com/Cadman021/VeloceVpn-desktop/releases) را باز کن.
-۲. فایل `veloce-vpn_1.0.0_x64_en-US.msi` (یا نصب‌کننده‌ی NSIS با نام `veloce-vpn_1.0.0_x64-setup.exe`) را دانلود کن.
+۲. فایل `veloce-vpn_<version>_x64_en-US.msi` (یا نصب‌کننده‌ی NSIS با نام `veloce-vpn_<version>_x64-setup.exe`) از آخرین ریلیز را دانلود کن.
 ۳. هش SHA-256 را با `SHA256SUMS.txt` همان نسخه مقایسه کن.
 ۴. نصب‌کننده را اجرا کن و **Veloce VPN** را باز کن. برنامه گواهی امضای کد ندارد، پس ممکن است ویندوز SmartScreen هشدار بدهد — «More info» و بعد «Run anyway».
 
@@ -145,11 +152,13 @@ manifest.config.js      مانیفست MV3؛ کلید عمومی در زمان �
 ## حریم خصوصی و امنیت
 
 - هیچ SDK آنالیتیکس، تبلیغات یا گزارش کرش در برنامه نیست.
-- کلاینت لیست سرورها و کانفیگ Xray را از بک‌اند Veloce می‌گیرد. مثل هر درخواست HTTPS دیگری، آن سرور آدرس IP و متادیتای استاندارد درخواست را می‌بیند. آدرس بک‌اند در `src/api.js` قابل تغییر است.
-- بک‌اند محلی فقط روی loopback گوش می‌دهد و یک توکن Bearer لازم دارد که در `%APPDATA%\Veloce VPN\api_token` نگه‌داری می‌شود. توکن برای هر نصب یکتا ساخته می‌شود و از دستگاه خارج نمی‌شود.
+- کلاینت لیست سرورها و کانفیگ Xray را از بک‌اند Veloce روی HTTPS می‌گیرد. مثل هر درخواست HTTPS دیگری، آن سرور آدرس IP و متادیتای استاندارد درخواست را می‌بیند. مبدأها در `src-tauri/src/net.rs` فهرست شده‌اند.
+- **هر کانفیگ Xray امضا شده** (Ed25519، `.sig` جدا). کلاینت امضا را روی همان بایت‌های دانلودشده قبل از parse بررسی می‌کند، کلید عمومی را با `key_id` از نقشهٔ پین‌شده انتخاب می‌کند و هر کانفیگ ناموفق را رد می‌کند — آینه/حسابِ به‌خطرافتاده نمی‌تواند کانفیگ متفاوتی تحویل بدهد. مثل اندروید، در این نسخه فقط خود کانفیگ‌ها امضا دارند؛ امضای manifest با قرارداد v2 می‌آید.
+- کانفیگ‌های دانلودشده ورودیِ غیرقابل‌اعتمادند: کلاینت کانفیگ را از صفر با allowlist بازسازی می‌کند (فقط inbound لوکال، فقط یک outbound پروکسی با پروتکل شناخته‌شده، قوانین block تأییدشده) و هرگز به پورت داخل کانفیگ اعتماد نمی‌کند.
 - ترافیک VPN از سرورهای شخص ثالث عبور می‌کند. Veloce همه‌ی سرورهای لیست را اداره نمی‌کند و نمی‌تواند سیاست لاگ‌گیری اپراتورها را تضمین کند.
-- کانفیگ سرورها شامل اعتبارنامه‌ی اتصال است؛ در یک فایل موقت کنار sidecar نوشته می‌شود و با توقف تونل حذف می‌گردد.
-- قطع اتصال همیشه پروکسی سیستمی را پاک می‌کند. اگر برنامه در حالت اتصال کرش کند، دوباره بازش کن و قطع کن، یا پروکسی را دستی پاک کن.
+- کانفیگ سرورها شامل اعتبارنامه‌ی اتصال است؛ در یک فایل موقت در پروفایل کاربر نوشته می‌شود و با توقف تونل حذف می‌گردد.
+- قطع اتصال همیشه پروکسی سیستمی را پاک می‌کند. اگر برنامه در حالت اتصال کرش کند، اجرای بعدی پروکسیِ یتیمِ رو به پورت مرده را تشخیص می‌دهد و خودش پاک می‌کند.
+- در پنجره‌ی دسکتاپ CSP سخت‌گیرانه اعمال می‌شود (`csp` در `tauri.conf.json`).
 - هیچ کلید امضا یا توکنی در این ریپو commit نمی‌شود و CI در صورت وجود، fail می‌کند. [SECURITY.md](SECURITY.md) را ببین.
 
 ---
@@ -161,7 +170,6 @@ manifest.config.js      مانیفست MV3؛ کلید عمومی در زمان �
 - Node.js نسخه ۲۰ یا بالاتر و npm
 - [Rust](https://www.rust-lang.org/tools/install) (نسخه stable، تولچین MSVC روی ویندوز)
 - پیش‌نیازهای Tauri v1 برای ویندوز (Visual Studio Build Tools با workload ++C و رانتایم WebView2)
-- اختیاری، برای sidecar بک‌اند: پایتون ۳.۱۱+، PyInstaller و سورس بک‌اند (`main.py`، `config.py` و …). **آن سورس‌ها جزو این ریپو نیستند.**
 
 ### ۱. افزونه
 
@@ -178,31 +186,19 @@ npm run check:extension-id # ID مشتق‌شده از کلید امضا را چ
 کاربرانت از قبل نصب کرده‌اند)، فایل را با نام `veloce-extension-key.pem` در ریشه‌ی
 ریپو بگذار.
 
-### ۲. sidecar بک‌اند و Xray
+### ۲. رانتایم Xray
 
-برنامه‌ی دسکتاپ یک sidecar با نام `backend-<target-triple>.exe` اجرا می‌کند. یا:
-
-```powershell
-$env:VELOCE_BACKEND_SRC="C:\path\to\Veloce-Githab"
-npm run backend
-```
-
-یا دستی:
+اپ دسکتاپ و نیتیو-هاست `xray.exe` را به‌عنوان منبعِ بسته‌بندی‌شده اجرا می‌کنند.
+این فایل commit نیست؛ خودت از [نسخه‌های Xray-core](https://github.com/XTLS/Xray-core/releases) بردار و در `src-tauri/binaries/` بگذار:
 
 ```bash
-cd /path/to/Veloce-Githab
-pip install -r requirements.txt pyinstaller
-pyinstaller --onefile --name backend main.py
-cp dist/backend.exe <repo>/src-tauri/binaries/backend-x86_64-pc-windows-msvc.exe
-cp xray.exe geoip.dat geosite.dat <repo>/src-tauri/binaries/
+cp xray.exe <repo>/src-tauri/binaries/
+# فایل‌های geoip.dat و geosite.dat commit شده‌اند؛ اگر نقشه‌های تازه‌تر خواستی جایگزین کن
 ```
 
-دستور `rustc -vV` مقدار دقیق target triple را نشان می‌دهد (خط `host:`).
+نیتیو-هاست از سورس همین ریپو ساخته می‌شود:
 
-نیتیو-هاست هم به همین شکل ساخته می‌شود:
-
-```powershell
-$env:VELOCE_NATIVE_HOST_SRC="C:\path\to\native-host"
+```bash
 npm run native-host        # → src-tauri/binaries/veloce-native-host.exe
 ```
 
@@ -216,7 +212,7 @@ npm run dev:ext         # سرور توسعه افزونه (Vite روی 127.0.0.
 ### ۴. ساخت نصب‌کننده
 
 ```bash
-npm run build:desktop   # build:ext → فرانت → `tauri build`
+npm run build:desktop   # build:ext → فرانت → نیتیو-هاست → `tauri build`
                         # → MSI و NSIS در src-tauri/target/release/bundle/
 ```
 
@@ -226,7 +222,7 @@ npm run build:desktop   # build:ext → فرانت → `tauri build`
 باز هم بیلد می‌شود ولی ثبت نیتیو-هاست با یک هشدار رد می‌شود.
 
 از زیر `src-tauri/binaries/` چیزی commit نمی‌شود به‌جز فایل‌های geodata شیء Xray:
-sidecar، خود Xray و نیتیو-هاست را با مراحل بالا تهیه می‌کنی.
+خود Xray را با مرحله‌ی بالا تهیه می‌کنی و نیتیو-هاست از سورس همین ریپو ساخته می‌شود.
 
 ---
 
@@ -264,47 +260,37 @@ job لینوکس هنوز `.deb` و AppImage می‌سازد، ولی آن‌ه�
 ولی هرگز تونل نمی‌سازند. آن job با `continue-on-error` اجرا می‌شود و مانع
 انتشار نسخه نمی‌شود.
 
-job ویندوز برای ساخت نصب‌کننده‌ی *کارکردی* به sidecar بک‌اند نیاز
+job ویندوز برای ساخت نصب‌کننده‌ی *کارکردی* به رانتایم Xray نیاز
 دارد (بخش [بیلد از سورس](#بیلد-از-سورس)). این مرحله با یک قدمِ `prepare`
 (`scripts/prepare-sidecar.mjs`) از یک آرشیو zip گرفته می‌شود:
 
-۱. sidecar را روی یک ماشین ویندوز بساز:
-
-   ```powershell
-   node scripts/build-backend.mjs      # → backend-<triple>.exe + xray.exe
-   node scripts/build-native-host.mjs  # → veloce-native-host.exe
-   ```
-
-۲. سه فایل **`backend-*.exe`، `xray.exe` و `veloce-native-host.exe`** را با هم zip
-   کن و به‌عنوان asset یک ریلیز با تگ `sidecar-v<version>` آپلود کن. این‌طور یک
+۱. **`xray.exe`** (و در صورت نیاز `geoip.dat`/`geosite.dat` تازه‌تر) را zip کن و
+   به‌عنوان asset یک ریلیز با تگ `xray-v<version>` آپلود کن. این‌طور یک
    آدرس HTTPS پایدار داری و به سکرت اضافه‌ای هم نیاز نیست:
 
    ```powershell
-   Compress-Archive -Path backend-x86_64-pc-windows-msvc.exe,xray.exe,veloce-native-host.exe `
-                    -DestinationPath veloce-sidecar-1.0.0.zip -Force
-   gh release create sidecar-v1.0.0 veloce-sidecar-1.0.0.zip `
-     --title "Sidecar v1.0.0" --notes "باینری‌های بک‌اند و Xray برای نصب‌کننده دسکتاپ."
+   Compress-Archive -Path xray.exe -DestinationPath veloce-xray-1.1.0.zip -Force
+   gh release create xray-v1.1.0 veloce-xray-1.1.0.zip `
+     --title "Xray runtime v1.1.0" --notes "باینری Xray برای نصب‌کننده دسکتاپ."
    ```
 
-۳. متغیر ریپو `VELOCE_SIDECAR_ARTIFACT` را با آن آدرس ست کن:
+۲. متغیر ریپو `VELOCE_XRAY_ARTIFACT` را با آن آدرس ست کن:
 
    ```bash
-   gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop      -b https://github.com/Cadman021/VeloceVpn-desktop/releases/download/sidecar-v1.0.0/veloce-sidecar-1.0.0.zip
+   gh variable set VELOCE_XRAY_ARTIFACT -R Cadman021/VeloceVpn-desktop \
+     -b https://github.com/Cadman021/VeloceVpn-desktop/releases/download/xray-v1.1.0/veloce-xray-1.1.0.zip
    ```
 
 یک باکت ساده یا هر هاست استاتیکی که zip را روی HTTPS سرو کند هم کافی است. اگر
 asset خصوصی است، توکن را در `VELOCE_SIDECAR_TOKEN` بگذار (`GITHUB_TOKEN` هم
-به‌عنوان fallback استفاده می‌شود). اگر `VELOCE_SIDECAR_ARTIFACT` ست نشده باشد،
+به‌عنوان fallback استفاده می‌شود). نام قدیمی متغیر `VELOCE_SIDECAR_ARTIFACT` هنوز
+خوانده می‌شود. اگر `VELOCE_XRAY_ARTIFACT` ست نشده باشد،
 job هشدار می‌دهد و نصب‌کننده‌ی بدون تونل منتشر می‌کند — هیچ‌وقت بی‌صدا رد نمی‌شود.
-
-با هر بالا بردن نسخه‌ی کلاینت، یک ریلیز `sidecar-v<version>` متناظر بساز و متغیر
-را به‌روز کن؛ لازم نیست دو نسخه یکی باشند، ولی هم‌تراز نگه‌داشتنشان پشتیبانی را
-ساده‌تر می‌کند.
 
 لوکال هم با همان اسکریپت روی یک پوشه کار می‌کند:
 
 ```powershell
-$env:VELOCE_SIDECAR_DIR="C:\path	oinaries"
+$env:VELOCE_XRAY_DIR="C:\path\to\binaries"
 node scripts/prepare-sidecar.mjs
 ```
 
@@ -347,8 +333,7 @@ Veloce این اجزای شخص ثالث را همراه دارد یا اجرا 
 | [Tauri](https://github.com/tauri-apps/tauri) | Apache-2.0 / MIT |
 | [React](https://github.com/facebook/react) | MIT |
 
-باینری‌های Xray و بک‌اند پایتونی در این ریپو توزیع **نمی‌شوند**؛ خودت با مراحل
-بالا بسازشان.
+باینری‌های Xray در این ریپو توزیع **نمی‌شوند**؛ خودت با مراحل بالا تهیه‌شان کن.
 
 ---
 

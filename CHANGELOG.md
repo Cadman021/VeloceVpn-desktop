@@ -3,6 +3,54 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-06
+
+The desktop becomes a **static, signed client**: the Python sidecar is gone
+entirely, and the desktop now runs the same trust model as the Android client
+(static config files + Ed25519 verification + hardened configs).
+
+### Added
+
+- **Ed25519 signature verification for every Xray config** (desktop and extension). Signatures are verified on the exact downloaded bytes before parsing, with sha256 and a pinned public key selected by `key_id` (`v1`). A compromised GitHub Pages/Cloudflare account or mirror can no longer inject a different config into the desktop.
+- **Config hardening with an allowlist.** Downloaded configs are rebuilt from scratch, mirroring the Android `XrayConfigBuilder`: a single loopback SOCKS inbound on a port the client picked itself (the port inside the config is never trusted), exactly one proxy outbound (vless/vmess/trojan/shadowsocks, always first), validated block rules only, and log/dns/api/stats/env/reverse dropped. Malicious rules (regexp, catch-all `0.0.0.0/0`, unknown scope matchers) are rejected.
+- **Static multi-origin fetch** in Rust: fixed origin order (main domain + GitHub Pages), 4 s connect / 8 s per-origin timeout, hard byte caps (candidates 5 MB, config 2 MB, signature 4 KB), and the last healthy origin preferred for 10 minutes.
+- **Offline cache**: the last verified server list is kept and served — clearly marked stale — when no origin is reachable.
+- **Real download speed through the tunnel**, measured with a built-in minimal SOCKS5 client (DNS also resolved inside the tunnel); when a probe fails the meter shows "—" instead of a fake 0 B/s. Upload is not measured yet and shows "—".
+- Orphan-proxy repair: if a previous crash (or `kill -9`) left the Windows system proxy enabled but pointing at a dead port, the next launch clears it and shows a one-time warning.
+- Unit tests and a release gate: `npm test` (vitest), `npm run lint` (eslint), and `cargo test` run in CI; the i18n dictionaries are checked for key parity across all five languages.
+- The extension's native host is now **built from this repository's source** (`src-tauri/src/bin/veloce-native-host.rs`) and shares the same Rust core as the desktop app.
+
+### Removed
+
+- **The Python backend sidecar, the loopback HTTP API on port 8000, and the per-install bearer token.** The desktop fetches the backend's static files directly and runs Xray itself; the extension's native host does the same over native messaging. Installers get noticeably smaller and startup no longer waits on a PyInstaller cold boot.
+- The dead `select_app_file` command and its file-dialog allowlist entry.
+
+### Changed
+
+- The local SOCKS port is chosen at connect time (default 27080, with automatic fallback to a free port); the UI enables the system proxy with the port Rust actually reports.
+- A strict CSP is now enforced in the desktop window (previously `null`).
+- Error states are actionable: config-not-found navigates back to the location list, signature failures state that a config was rejected for safety, and network failures distinguish the fetch origin.
+- CI/CD: the `prepare` step now fetches only the Xray runtime (`VELOCE_XRAY_ARTIFACT`; the old `VELOCE_SIDECAR_ARTIFACT` variable still works), and the native host is built from source during `build:desktop`.
+
+### Security
+
+- Unsigned configs, unknown `key_id`s, hash mismatches and re-serialized JSON are all rejected (negative-tested); a config whose `.sig` is missing fails closed.
+- The hardened config exposes no listeners beyond `127.0.0.1`, and the temp config file with connection credentials is removed on every stop path (drop, error, quit).
+- The temporary config file is written atomically (`.tmp` + rename) in the user profile.
+
+### Known limitations
+
+- **Still a system proxy, not a VPN:** UDP and DNS outside applications that honour the Windows proxy setting do not go through the tunnel; a real TUN mode is planned for 2.0.0.
+- The extension requires the desktop client to be installed (or at least its bundled Xray runtime).
+- The installers are not code-signed, so Windows SmartScreen shows a warning on first run.
+- Only the per-config files are signed in this release; the candidates list itself is unsigned until contract v2 (planned).
+- Ad-block availability is decided per server at connect time (missing variant → automatic downgrade).
+
+### Distribution
+
+- Windows installers (MSI and NSIS) and the unpacked MV3 extension (`veloce-extension.zip`) are attached to the release, alongside `SHA256SUMS.txt` — as in 1.0.0.
+- The Xray runtime artifact (`VELOCE_XRAY_ARTIFACT`) now only needs `xray.exe`; the native host is built from source inside the release pipeline.
+
 ## [1.0.0] - 2026-12-03
 
 First public release of the desktop client and the browser extension.

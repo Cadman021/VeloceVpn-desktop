@@ -20,10 +20,10 @@ Include the app version, Windows version, reproduction steps and a redacted proo
 In scope:
 
 - System proxy handling (Windows Internet Settings) and bypass list parsing
-- Backend loopback API authentication (the token in `%APPDATA%\Veloce VPN\api_token`)
-- Native messaging host registration and message validation
-- Handling of downloaded Xray configurations
-- Sidecar process lifecycle, log contents and update/install behaviour
+- Verification of downloaded Xray configurations (Ed25519 signature on raw bytes, pinned keys) and the config hardening/allowlist rebuild
+- Static fetch layer: origin list, timeouts, size caps, offline cache handling
+- Native messaging host registration, message validation and its local SOCKS lifecycle
+- Xray process lifecycle, temp config file handling and update/install behaviour
 
 Out of scope:
 

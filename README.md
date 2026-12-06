@@ -8,18 +8,18 @@
   <b>English</b> · <a href="README.fa.md">فارسی</a>
 </p>
 
-A lightweight Windows VPN client built with **Tauri**, **React** and a Python sidecar that drives the [Xray-core](https://github.com/XTLS/Xray-core) — plus a Chrome/Edge extension that reuses the same UI.
+A lightweight Windows VPN client built with **Tauri** and **React** that drives the [Xray-core](https://github.com/XTLS/Xray-core) directly from Rust — plus a Chrome/Edge extension that reuses the same UI.
 
-It downloads a health-checked server list from the Veloce backend, connects through a local SOCKS proxy on `127.0.0.1:27080` and then routes traffic through it:
+It downloads a health-checked server list from the Veloce backend, verifies every Xray configuration with its **Ed25519 signature** before use, connects through a local SOCKS proxy on `127.0.0.1` and then routes traffic through it:
 
 | Build | How traffic is routed |
 |---|---|
 | **Desktop (Windows)** | System-wide: Windows Internet Settings proxy (`HKCU\…\Internet Settings`), so most apps — not just the browser — go through the tunnel |
 | **Browser extension** | `chrome.proxy` only: the browser goes through the tunnel, other apps are untouched |
 
-Both share the same React UI, the same backend API and the same Xray configuration format.
+Both share the same React UI, the same signed static config files and the same Xray configuration format.
 
-> **Status:** Windows only, v1.0.0. macOS and Linux are scaffolded but the proxy layer is not implemented yet (the client returns a clear "not supported" error there).
+> **Status:** Windows only, v1.1.0. macOS and Linux are scaffolded but the proxy layer is not implemented yet (the client returns a clear "not supported" error there).
 
 ---
 
@@ -43,14 +43,16 @@ Both share the same React UI, the same backend API and the same Xray configurati
 
 - One-click connect/disconnect with a location picker grouped by country and city
 - Latency test for a single server or the whole list, plus an "optimal server" shortcut
-- Live throughput and ping indicators
+- Live throughput and ping indicators (throughput measured through the tunnel itself)
 - Bypass list: domains that should skip the proxy (desktop applies it to the system proxy, the extension to `chrome.proxy`)
-- Ad-block configuration variant (`*.adblock.json` on the backend)
+- Ad-block configuration variant (`*.adblock.json` on the backend), with automatic downgrade when a server has no ad-block variant
 - System tray with a connection indicator; closing the window hides to tray so a misclick cannot drop your tunnel
 - Optional autostart on Windows login
 - Dark/light theme and UI in English, Persian, French, Chinese and Russian, with real RTL layout for Persian
-- Single-instance guard and sidecar cleanup: quitting kills the backend process tree (the Uvicorn worker **and** Xray), never leaving port 8000 orphaned
-- Backend is reachable only on loopback and every API call carries a per-install bearer token created at startup
+- **No Python, no local HTTP API, no port 8000**: the client fetches static config files directly and runs Xray itself
+- **Ed25519 signature verification**: every downloaded config is verified on raw bytes (sha256 + pinned key) before parsing; unsigned or tampered configs are rejected
+- Offline cache: the last verified server list still loads without internet, clearly marked as stale
+- Single-instance guard and clean shutdown: quitting kills Xray, never leaving an orphan proxy or dead port behind
 
 ---
 
@@ -73,48 +75,53 @@ _No screenshots committed yet._
 ```
 ┌──────────────────────── Veloce VPN (Tauri shell, Rust) ───────────────────────┐
 │  React UI (same code as the extension)                                       │
-│      │ invoke()                    │ fetch + Bearer token                     │
-│      ▼                             ▼                                          │
-│  Rust commands                 http://127.0.0.1:8000/api/v1  ─┐                │
-│  · system proxy (registry)                                    │                │
-│  · tray / autostart / native host registration                │                │
-│  · token file reader                                          │                │
-│      │ spawn (sidecar)                                        │                │
-│      ▼                                                        ▼                │
-│  backend.exe (PyInstaller bundle)  ──spawns──▶  xray.exe (SOCKS 27080)         │
+│      │ invoke()                                                              │
+│      ▼                                                                       │
+│  Rust commands                                                               │
+│  · static fetch (multi-origin, timeouts, byte caps)                          │
+│  · Ed25519 signature verify (raw bytes, pinned key)                          │
+│  · config hardening (allowlist rebuild, own SOCKS port)                      │
+│  · xray lifecycle (spawn, wait, tree-kill, temp cleanup)                     │
+│  · system proxy (registry) / tray / autostart / native host registration     │
+│      │ spawn                                                                 │
+│      ▼                                                                       │
+│  xray.exe (bundled resource, SOCKS on the port Rust picked)                  │
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The extension reaches the same backend through a **native messaging host**
-(`veloce-native-host.exe`, registered as `com.veloce.vpn`), which is how a browser
-extension is allowed to talk to a local process.
+The extension does the same jobs through a **native messaging host**
+(`veloce-native-host.exe`, registered as `com.veloce.vpn`), built from the same
+Rust core. There is no loopback HTTP between the app parts: the desktop uses
+Tauri commands, the extension uses native messaging.
 
 ### Repository layout
 
 ```
 src/                    shared React UI (components, screens, i18n, platform shims)
 src/background.js       extension service worker (chrome.proxy + native messaging)
-src-tauri/src/main.rs   Rust: registry proxy toggle, tray, autostart, sidecar, native host
+src-tauri/src/lib.rs    shared Rust core: net, signing, xray_config, xray, locations, speed
+src-tauri/src/main.rs   desktop app: Tauri commands, registry proxy, tray, autostart
+src-tauri/src/bin/veloce-native-host.rs   extension native host (same core)
 src-tauri/tauri.conf.json
-scripts/                build helpers (extension, frontend, backend sidecar, native host)
+scripts/                build helpers (extension, frontend, xray runtime, native host)
 manifest.config.js      MV3 manifest; the public key is injected at build time
-.github/workflows/      CI (build + secret guard) and tagged release pipeline
+.github/workflows/      CI (build, tests, secret guard) and tagged release pipeline
 ```
 
 ### Where things live at runtime
 
 | Path | Purpose |
 |---|---|
-| `%APPDATA%\Veloce VPN\api_token` | bearer token created by the backend on first start |
 | `%APPDATA%\com.veloce.vpn\veloce-native-host-manifest.json` | native messaging manifest written by the app |
-| `%APPDATA%\com.veloce.vpn\backend.log` | sidecar stdout/stderr, rotated at 5 MB |
+| `%APPDATA%\com.veloce.vpn\candidates-cache.json` | last verified server list, for offline fallback |
+| `%APPDATA%\com.veloce.vpn\xray-current.json` | hardened config for the running tunnel; deleted on stop |
 
 ---
 
 ## Install
 
 1. Open the [Releases](https://github.com/Cadman021/VeloceVpn-desktop/releases) page.
-2. Download `veloce-vpn_1.0.0_x64_en-US.msi` (or the `veloce-vpn_1.0.0_x64-setup.exe` NSIS installer).
+2. Download `veloce-vpn_<version>_x64_en-US.msi` (or the `veloce-vpn_<version>_x64-setup.exe` NSIS installer) for the latest release.
 3. Compare the SHA-256 with `SHA256SUMS.txt` from the same release.
 4. Run the installer and launch **Veloce VPN**. The app has no code signing certificate, so Windows SmartScreen may warn — "More info → Run anyway".
 
@@ -143,11 +150,13 @@ The extension needs the desktop app installed — it does not ship its own Xray 
 ## Privacy and security
 
 - No analytics, advertising or crash-reporting SDKs are included.
-- The client fetches the server list and Xray configuration from the Veloce backend. As with any HTTPS request, that server sees your IP address and standard request metadata. The backend URL is configurable in `src/api.js`.
-- The local backend listens on loopback only and requires a bearer token stored in `%APPDATA%\Veloce VPN\api_token`. The token is created per install and never leaves the machine.
+- The client fetches the server list and Xray configurations from the Veloce backend over HTTPS. That server sees your IP address and standard request metadata. The origins are listed in `src-tauri/src/net.rs`.
+- **Every Xray configuration is signed** (Ed25519, detached `.sig`). The client verifies the signature on the exact downloaded bytes before parsing, selects the pinned public key by `key_id`, and rejects any config that fails — a compromised mirror cannot hand you a different config. Like Android, only the config files are signed in this release; manifest signing arrives with contract v2.
+- Downloaded configs are treated as untrusted input: the client rebuilds the config from an allowlist (local loopback inbound only, one known-protocol proxy outbound, validated block rules) and never trusts the port inside the config.
 - VPN traffic is carried by third-party servers. Veloce does not operate every server in the list and cannot guarantee an operator's logging policy.
-- Server configurations contain connection credentials; they are written to a temporary file next to the sidecar and removed when the tunnel stops.
-- Disconnecting always clears the system proxy. If the app crashes while connected, reopen it and disconnect, or clear the proxy manually.
+- Server configurations contain connection credentials; they are written to a temporary file in the user profile and removed when the tunnel stops.
+- Disconnecting always clears the system proxy. If the app crashes while connected, the next launch detects the orphaned proxy pointing at a dead port and clears it automatically.
+- A strict CSP is enforced in the desktop window (`csp` in `tauri.conf.json`).
 - No signing keys or tokens are committed to this repository, and CI fails if any appear. See [SECURITY.md](SECURITY.md).
 
 ---
@@ -159,7 +168,6 @@ The extension needs the desktop app installed — it does not ship its own Xray 
 - Node.js 20+ and npm
 - [Rust](https://www.rust-lang.org/tools/install) (stable, MSVC toolchain on Windows)
 - Tauri v1 Windows prerequisites (Visual Studio Build Tools with the C++ workload, WebView2 runtime)
-- Optional, for the backend sidecar: Python 3.11+, PyInstaller, and the backend sources (`main.py`, `config.py`, …). **Those sources are not part of this repository.**
 
 ### 1. Extension
 
@@ -175,31 +183,20 @@ npm run check:extension-id # prints the ID derived from the signing key
 git-ignored. To reuse a specific key (for example the one your users already
 installed), drop it at `veloce-extension-key.pem` in the repository root.
 
-### 2. Backend sidecar and Xray
+### 2. Xray runtime
 
-The desktop app launches a sidecar named `backend-<target-triple>.exe`. Either:
-
-```powershell
-$env:VELOCE_BACKEND_SRC="C:\path\to\Veloce-Githab"
-npm run backend
-```
-
-or do it by hand:
+The desktop app and the native host run `xray.exe` as a bundled resource. It is
+not committed; place it in `src-tauri/binaries/` yourself (download from
+[Xray-core releases](https://github.com/XTLS/Xray-core/releases)):
 
 ```bash
-cd /path/to/Veloce-Githab
-pip install -r requirements.txt pyinstaller
-pyinstaller --onefile --name backend main.py
-cp dist/backend.exe <repo>/src-tauri/binaries/backend-x86_64-pc-windows-msvc.exe
-cp xray.exe geoip.dat geosite.dat <repo>/src-tauri/binaries/
+cp xray.exe <repo>/src-tauri/binaries/
+# geoip.dat and geosite.dat are committed; replace them if you want newer maps
 ```
 
-`rustc -vV` prints the exact target triple (the `host:` line).
+The native messaging host is built from this repository's source:
 
-The native messaging host is built the same way:
-
-```powershell
-$env:VELOCE_NATIVE_HOST_SRC="C:\path\to\native-host"
+```bash
 npm run native-host        # → src-tauri/binaries/veloce-native-host.exe
 ```
 
@@ -213,7 +210,7 @@ npm run dev:ext         # extension dev server (Vite on 127.0.0.1:5173)
 ### 4. Build installers
 
 ```bash
-npm run build:desktop   # build:ext → frontend → `tauri build`
+npm run build:desktop   # build:ext → frontend → native host → `tauri build`
                         # → MSI and NSIS in src-tauri/target/release/bundle/
 ```
 
@@ -223,7 +220,8 @@ always matches the extension you shipped. If `build:ext` has not run, the app
 still builds but native messaging registration is skipped with a warning.
 
 Nothing under `src-tauri/binaries/` is committed except the Xray geodata files:
-the sidecar, Xray itself and the native host are supplied by the steps above.
+Xray itself is supplied by the step above and the native host is built from this
+repository's source.
 
 ---
 
@@ -261,49 +259,38 @@ attached to the release: the proxy layer is Windows-only, so those packages
 would install and launch yet never tunnel. The job is `continue-on-error` and
 does not block a release.
 
-The Windows job needs the backend sidecar (see
+The Windows job needs the Xray runtime (see
 [Build from source](#build-from-source)). It fetches it in a `prepare` step
 (`scripts/prepare-sidecar.mjs`) from a zip archive:
 
-1. Build the sidecar on a Windows machine:
-
-   ```powershell
-   node scripts/build-backend.mjs      # → src-tauri/binaries/backend-<triple>.exe + xray.exe
-   node scripts/build-native-host.mjs  # → veloce-native-host.exe
-   ```
-
-2. Zip **`backend-*.exe`, `xray.exe` and `veloce-native-host.exe`** together and
-   upload it as a release asset on a `sidecar-v<version>` tag. That keeps a
+1. Zip **`xray.exe`** (optionally with fresh `geoip.dat`/`geosite.dat`) and
+   upload it as a release asset on an `xray-v<version>` tag. That keeps a
    stable, public HTTPS URL and no extra secrets:
 
    ```powershell
-   Compress-Archive -Path backend-x86_64-pc-windows-msvc.exe,xray.exe,veloce-native-host.exe `
-                    -DestinationPath veloce-sidecar-1.0.0.zip -Force
-   gh release create sidecar-v1.0.0 veloce-sidecar-1.0.0.zip \
-     --title "Sidecar v1.0.0" --notes "Backend + Xray binaries for the desktop installer."
+   Compress-Archive -Path xray.exe -DestinationPath veloce-xray-1.1.0.zip -Force
+   gh release create xray-v1.1.0 veloce-xray-1.1.0.zip \
+     --title "Xray runtime v1.1.0" --notes "Xray binary for the desktop installer."
    ```
 
-3. Add a repository **variable** `VELOCE_SIDECAR_ARTIFACT` with that URL:
+2. Add a repository **variable** `VELOCE_XRAY_ARTIFACT` with that URL:
 
    ```bash
-   gh variable set VELOCE_SIDECAR_ARTIFACT -R Cadman021/VeloceVpn-desktop \
-     -b https://github.com/Cadman021/VeloceVpn-desktop/releases/download/sidecar-v1.0.0/veloce-sidecar-1.0.0.zip
+   gh variable set VELOCE_XRAY_ARTIFACT -R Cadman021/VeloceVpn-desktop \
+     -b https://github.com/Cadman021/VeloceVpn-desktop/releases/download/xray-v1.1.0/veloce-xray-1.1.0.zip
    ```
 
 A plain bucket or static host works just as well — anything that serves the zip
 over HTTPS. For a *private* asset, put a token in `VELOCE_SIDECAR_TOKEN`
-(`GITHUB_TOKEN` is the fallback). If `VELOCE_SIDECAR_ARTIFACT` is unset the job
-logs a warning and publishes a shell-only installer, so a missing artifact is
-never silent.
-
-When you bump the client version, build and publish a matching `sidecar-v<version>`
-release and update the variable; the two versions do not have to match, but
-keeping them aligned makes support easier.
+(`GITHUB_TOKEN` is the fallback). The older `VELOCE_SIDECAR_ARTIFACT` variable
+name is still honoured. If `VELOCE_XRAY_ARTIFACT` is unset the job logs a
+warning and publishes a shell-only installer, so a missing artifact is never
+silent.
 
 Locally, the same script works against a folder:
 
 ```powershell
-$env:VELOCE_SIDECAR_DIR="C:\path\to\binaries"
+$env:VELOCE_XRAY_DIR="C:\path\to\binaries"
 node scripts/prepare-sidecar.mjs
 ```
 
@@ -346,8 +333,8 @@ Veloce bundles or launches the following third-party components:
 | [Tauri](https://github.com/tauri-apps/tauri) | Apache-2.0 / MIT |
 | [React](https://github.com/facebook/react) | MIT |
 
-Xray binaries and the Python backend are **not** distributed in this repository;
-build them yourself following the steps above.
+Xray binaries are **not** distributed in this repository; supply them yourself
+following the steps above.
 
 ---
 
