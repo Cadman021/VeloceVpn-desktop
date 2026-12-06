@@ -26,6 +26,11 @@ winapi = { version = "0.3", features = ["wininet", "synchapi", "winuser", "errha
 [features]
 custom-protocol = ["tauri/custom-protocol"]
 
+# native messaging host افزونه — از همان هستهٔ veloce_vpn ساخته می‌شود
+[[bin]]
+name = "veloce-native-host"
+path = "src/bin/veloce-native-host.rs"
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

@@ -1,5 +1,11 @@
-// src/background.js
-const DEFAULT_SOCKS_PORT = 27080;
+// src/background.js — فاز ۱ (1.7)
+//
+// native host جدید (src-tauri/src/bin/veloce-native-host.rs در همین
+// مخزن) خودش fetch + verify امضا + اجرای xray را انجام می‌دهد؛ دیگر
+// بک‌اند پایتون و HTTP محلی و توکن وجود ندارد. نقش این سرویس‌ورکر فقط
+// دو چیز است:
+//   ۱) پاسخ‌گویی به اکشن‌های فرانت از طریق native messaging
+//   ۲) ست/پاک‌کردن chrome.proxy برای پروکسیِ خودِ مرورگر
 
 let nativePort = null;
 
@@ -89,56 +95,50 @@ function syncIconWithRealProxyState() {
 chrome.runtime.onStartup.addListener(syncIconWithRealProxyState);
 chrome.runtime.onInstalled.addListener(syncIconWithRealProxyState);
 
+// اکشن‌هایی که مستقیم به native host فوروارد می‌شوند — همان API جدید
+// (api.js در افزونه از همین مسیر می‌رود).
+const FORWARDED_ACTIONS = ["GET_LOCATIONS", "CONNECT", "DISCONNECT", "STATUS", "SPEED"];
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-
-  if (request.action === "ENSURE_BACKEND") {
-    callNative("ensure_backend")
-      .then((data) => sendResponse({ success: true, data }))
-      .catch((err) => sendResponse({ success: false, error: err.message }));
-    return true;
-  }
-
-  if (request.action === "GET_API_TOKEN") {
-    // عمداً کش نمی‌کنیم: توکن با ری‌استارت بک‌اند می‌چرخد و فایل‌خوانی ارزان است
-    callNative("get_api_token")
-      .then((data) => sendResponse({ token: data?.token || "" }))
-      .catch(() => sendResponse({ token: "" }));
+  if (FORWARDED_ACTIONS.includes(request.action)) {
+    const { action, ...payload } = request;
+    callNative(action, payload)
+      .then((data) => sendResponse({ ok: true, data }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 
   if (request.action === "PING") {
-    callNative("ping", { host: request.host, port: request.port })
+    callNative("PING", { host: request.host, port: request.port })
       .then((data) => sendResponse({ success: true, ping: data?.ping }))
       .catch((err) => sendResponse({ success: false, error: err.message }));
     return true;
   }
-  
+
+  // CONNECT قبلاً توسط api.startProxy (فوروارد بالا) انجام شده و پورت
+  // واقعی SOCKS برگشته؛ اینجا فقط پروکسیِ خود مرورگر ست می‌شود.
   if (request.action === "ENABLE_PROXY") {
-    callNative("start_proxy", { configId: request.configId, adblock: request.adblock })
-      .then(() => {
-        const port = request.port || DEFAULT_SOCKS_PORT;
-        const bypassList = Array.from(new Set(["localhost", "127.0.0.1", ...(request.bypassList || [])]));
-        chrome.proxy.settings.set(
-          {
-            value: {
-              mode: "fixed_servers",
-              rules: { singleProxy: { scheme: "socks5", host: "127.0.0.1", port: Number(port) }, bypassList },
-            },
-            scope: "regular",
-          },
-          () => {
-            setToolbarIcon(!chrome.runtime.lastError);
-            sendResponse({ success: !chrome.runtime.lastError });
-          },
-        );
-      })
-      .catch((err) => sendResponse({ success: false, error: err.message }));
+    const port = Number(request.port) || 27080;
+    const bypassList = Array.from(new Set(["localhost", "127.0.0.1", ...(request.bypassList || [])]));
+    chrome.proxy.settings.set(
+      {
+        value: {
+          mode: "fixed_servers",
+          rules: { singleProxy: { scheme: "socks5", host: "127.0.0.1", port }, bypassList },
+        },
+        scope: "regular",
+      },
+      () => {
+        setToolbarIcon(!chrome.runtime.lastError);
+        sendResponse({ success: !chrome.runtime.lastError });
+      },
+    );
     return true;
   }
 
   if (request.action === "DISABLE_PROXY") {
-    callNative("stop_proxy")
-      .catch(() => {}) // اگه بک‌اند از قبل خاموش بوده، مهم نیست
+    callNative("DISCONNECT")
+      .catch(() => {}) // اگه xray از قبل خاموش بوده، مهم نیست
       .then(() => {
         chrome.proxy.settings.clear({ scope: "regular" }, () => {
           setToolbarIcon(false);
