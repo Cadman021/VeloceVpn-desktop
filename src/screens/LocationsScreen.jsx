@@ -57,19 +57,22 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
 
   useEffect(() => {
     loadLocations();
+    // عمداً فقط در mount لود می‌شود؛ رفرش دستی با loadLocations صدا زده می‌شود
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // دریافت اطلاعات لوکیشن‌ها از بک‌اند API
+  // دریافت اطلاعات لوکیشن‌ها — از هستهٔ Rust (fetch استاتیک + کش آفلاین)
   async function loadLocations() {
     setLoading(true);
     setLoadError(false);
     try {
       await ensureBackendReady();
       const res = await api.getLocations();
-      const rawLocations = res.data || res || [];
-
-      // لاگ دیتای خام بک‌اند در کنسول مرورگر
-      console.log("Raw Locations API Response:", rawLocations);
+      // شکل جدید: {countries: [...], count, stale} (بازگشت به سازگاری با {data})
+      const rawLocations = res?.countries || res?.data || res || [];
+      if (res?.stale) {
+        showToast("Offline — showing the last saved list", "error", 4000);
+      }
 
       // پاک‌سازی دیتای اولیه: اگر پینگ ندارد، unreachable را false می‌کنیم تا در حالت "تست نشده" قرار بگیرند
       const sanitizedLocations = rawLocations.map((country) => ({
