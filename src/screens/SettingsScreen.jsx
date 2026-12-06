@@ -4,6 +4,7 @@ import AdblockToggle from "../components/AdblockToggle.jsx";
 import { ListIcon } from "../components/icons.jsx";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/tauri";
+import { isTauri } from "../platform.js";
 
 const APP_VERSION = "1.1.0";
 
@@ -13,6 +14,9 @@ export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
   const [autoStart, setAutoStart] = useState(false);
 
   useEffect(() => {
+    // در افزونه (بدون Tauri) commandی وجود ندارد؛ بدون guard هر بار
+    // باز کردن تنظیمات یک rejection در console می‌گذارد.
+    if (!isTauri()) return;
     invoke("get_autostart_state").then(setAutoStart).catch(console.error);
   }, []);
 

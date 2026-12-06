@@ -24,7 +24,7 @@ export function useVpnConnection({ showToast }) {
   const [realIp, setRealIp] = useState(null); // null = loading
 
   const [selectedConfigId, setSelectedConfigId] = useState("");
-  const [selectedMeta, setSelectedMeta] = useState(null); // {country, city, countryCode}
+  const [selectedMeta, setSelectedMeta] = useState(null); // {id, country, city, countryCode}
 
   const [bypassDomains, setBypassDomains] = useState(["localhost", "127.0.0.1"]);
   const [recents, setRecents] = useState([]);
@@ -275,7 +275,7 @@ export function useVpnConnection({ showToast }) {
     await api.stopProxy();
 
     setSelectedConfigId(newId);
-    setSelectedMeta(meta);
+    setSelectedMeta({ id: newId, ...meta });
     selectedConfigIdRef.current = newId;
     storageSet({
       selectedConfigId: newId,
@@ -337,7 +337,7 @@ export function useVpnConnection({ showToast }) {
     }
 
     setSelectedConfigId(loc.id);
-    setSelectedMeta(meta);
+    setSelectedMeta({ id: loc.id, ...meta });
     selectedConfigIdRef.current = loc.id;
     storageSet({
       selectedConfigId: loc.id,
@@ -394,6 +394,7 @@ export function useVpnConnection({ showToast }) {
         setSelectedConfigId(stored.selectedConfigId);
         selectedConfigIdRef.current = stored.selectedConfigId;
         setSelectedMeta({
+          id: stored.selectedConfigId,
           country: stored.countryName,
           city: stored.cityName,
           countryCode: stored.countryCode,

@@ -73,6 +73,19 @@ pub fn find_free_port(preferred: u16) -> u16 {
     preferred.wrapping_add(1)
 }
 
+/// پورت SOCKS اعلام‌شده در کانفیگ (اولین inbound). `None` یعنی کانفیگ
+/// پورت معتبری ندارد و caller باید خودش انتخاب کند.
+pub fn config_socks_port(config: &Value) -> Option<u16> {
+    config
+        .get("inbounds")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|inb| inb.get("port"))
+        .and_then(|p| p.as_u64())
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p != 0)
+}
+
 /// آیا کسی روی 127.0.0.1:port سرو می‌دهد؟
 pub fn is_port_serving(port: u16) -> bool {
     TcpStream::connect_timeout(
@@ -119,6 +132,11 @@ fn write_config_file(data_dir: &Path, config: &Value) -> Result<PathBuf, String>
 
 /// xray را با کانفیگ سخت‌سازی‌شده اجرا می‌کند و منتظر SOCKS می‌ماند.
 /// `asset_dir` جایی است که geoip.dat/geosite.dat زندگی می‌کنند.
+///
+/// پورت SOCKS همان پورتی است که caller داخل کانفیگ گذاشته
+/// (`inbounds[0].port`)؛ اینجا دیگر دوباره انتخاب نمی‌شود، وگرنه
+/// پورتِ گزارش‌شده به UI با پورتی که xray واقعاً گوش می‌دهد فرق
+/// می‌کند و کل ترافیک به مقصد اشتباه می‌رود.
 pub fn start(
     xray_exe: &Path,
     asset_dir: &Path,
@@ -133,7 +151,9 @@ pub fn start(
         ));
     }
 
-    let port = find_free_port(preferred_port);
+    // پورت باید همان پورت داخل کانفیگ باشد؛ preferred فقط آخرین
+    // fallback است.
+    let port = config_socks_port(config).unwrap_or(preferred_port);
     let config_path = write_config_file(data_dir, config)?;
 
     let mut command = Command::new(xray_exe);
@@ -230,5 +250,19 @@ mod tests {
             listener.local_addr().unwrap().port()
         };
         assert!(wait_for_socks(port, Duration::from_millis(700)).is_err());
+    }
+
+    #[test]
+    fn config_socks_port_reads_first_inbound_port() {
+        let cfg = serde_json::json!({
+            "inbounds": [{ "tag": "socks-in", "port": 27081 }]
+        });
+        assert_eq!(config_socks_port(&cfg), Some(27081));
+        // پورت صفر یا غایب = None (caller خودش انتخاب می‌کند)
+        assert_eq!(
+            config_socks_port(&serde_json::json!({"inbounds":[{"port":0}]})),
+            None
+        );
+        assert_eq!(config_socks_port(&serde_json::json!({})), None);
     }
 }

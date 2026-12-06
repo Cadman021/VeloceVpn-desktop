@@ -38,6 +38,15 @@ entirely, and the desktop now runs the same trust model as the Android client
 - The hardened config exposes no listeners beyond `127.0.0.1`, and the temp config file with connection credentials is removed on every stop path (drop, error, quit).
 - The temporary config file is written atomically (`.tmp` + rename) in the user profile.
 
+### Fixed
+
+- **SOCKS port could diverge from the hardened config.** `xray::start` chose the port a second time instead of using the `inbounds[0].port` already baked into the config the caller built, so the UI (and the Windows system proxy) could be pointed at a port nothing was listening on. The port is now read from the config (`xray::config_socks_port`), with regression tests. Verified end-to-end against the live backend: real config → verify → harden → xray launch → SOCKS reachable on the reported port → real download through the tunnel.
+- **Chrome extension was never wired to the desktop.** `vite.config.desktop.js` injected `import.meta.env.VELOCE_EXTENSION_ID` while `platform.js` read `import.meta.env.VITE_EXTENSION_ID`, so the value always inlined as `""`, `getExtensionId()` returned `null`, and native-host registration was silently skipped. Both sides now use `VITE_EXTENSION_ID`.
+- **The active location was never highlighted** in the location list: the UI read `vpn.selectedMeta.id`, but `selectedMeta` only carried `{country, city, countryCode}` (and was restored the same way). `id` is now part of every assignment, including the restored-from-storage path.
+- **Raw i18n keys leaked into the UI.** `t()` returns the key itself when a string is missing, so `t("active") || "فعال"` rendered the literal `active`. Added `active`, `timeout`, `testPing`, `pingUpdated`, `favorite`, `noFavorites`, `noRecents`, and `locationsCount` to all five dictionaries and used `locationsCount` instead of the hardcoded `Location(s)`.
+- **Country flags were blocked by the CSP.** `img-src` did not allow `https://flagcdn.com`, so every flag fell back to the placeholder. Added the origin to `img-src`.
+- **`SettingsScreen` called `get_autostart_state` in the extension**, where no Tauri command exists; it is now guarded by `isTauri()`.
+
 ### Known limitations
 
 - **Still a system proxy, not a VPN:** UDP and DNS outside applications that honour the Windows proxy setting do not go through the tunnel; a real TUN mode is planned for 2.0.0.

@@ -7,9 +7,11 @@ export default defineConfig({
   clearScreen: false,
   // ID افزونه از کلیدِ محلی مشتق می‌شود و فقط در build (نه dev) در
   // دسترسه؛ `define` تضمین می‌کند حتی وقتی متغیر تعریف نشده باشد
-  // import.meta.env هم خالی inline نشه.
+  // import.meta.env هم خالی inline نشه. نام کلید باید دقیقاً همانی باشد
+  // که src/platform.js می‌خواند (VITE_EXTENSION_ID)؛ وگرنه مقدار همیشه
+  // خالی inline می‌شود و ثبت native host بی‌صدا رد می‌شود.
   define: {
-    "import.meta.env.VELOCE_EXTENSION_ID": JSON.stringify(
+    "import.meta.env.VITE_EXTENSION_ID": JSON.stringify(
       process.env.VITE_EXTENSION_ID || "",
     ),
   },

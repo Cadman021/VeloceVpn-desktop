@@ -593,7 +593,7 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
                               className="sub-text"
                               style={{ fontSize: "11px", color: "#9aa0a6" }}
                             >
-                              {country.locations?.length || 0} Location(s)
+          {(country.locations?.length || 0).toFixed(0)} {t("locationsCount")}
                             </div>
                           </div>
                         </div>
