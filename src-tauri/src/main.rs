@@ -354,7 +354,7 @@ async fn measure_ping(host: String, port: u16) -> Result<u64, String> {
 // دیگر sidecar پایتون، پورت 8000 و توکن Bearer وجود ندارند. داده از
 // فایل‌های استاتیک امضاشدهٔ بک‌اند می‌آید و xray مستقیم توسط همین
 // پردازه اجرا می‌شود (ADR-001 رودمپ).
-use veloce_vpn::{locations, net, signing, xray, xray_config};
+use veloce_vpn::{locations, net, signing, speed, xray, xray_config};
 
 /// وضعیت اتصال جاری: هندل xray و متادیتا برای health-check و UI
 struct VpnState {
@@ -602,6 +602,23 @@ fn ensure_single_instance() {
     }
 }
 
+/// سرعت واقعی دانلود از داخل تونل (کار 1.6). آپلود فعلاً null است —
+/// عدد جعلی بهتر از اندازه‌گیری غیرواقعی نیست.
+#[tauri::command]
+async fn measure_speed(state: tauri::State<'_, VpnState>) -> Result<serde_json::Value, String> {
+    let port = state.xray.lock().ok().and_then(|g| g.as_ref().map(|h| h.port()));
+    let Some(port) = port else {
+        return Ok(serde_json::json!({ "download_bps": null, "upload_bps": null }));
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        // 1 مگابایت؛ timeout داخلی ۸ ثانیه
+        let bps = speed::measure_download_bps(port, 1_000_000).ok();
+        serde_json::json!({ "download_bps": bps, "upload_bps": null })
+    })
+    .await
+    .map_err(|e| format!("join: {e}"))
+}
+
 fn build_tray() -> SystemTray {
     let show = CustomMenuItem::new("show".to_string(), "Open Veloce VPN");
     let quit = CustomMenuItem::new("quit".to_string(), "Quit");
@@ -630,6 +647,7 @@ fn main() {
             connect_to_server,
             disconnect_vpn,
             get_vpn_status,
+            measure_speed,
         ])
         .setup(|app| {
             app.manage(VpnState {

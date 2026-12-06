@@ -64,8 +64,12 @@ export const api = {
       .then((d) => d.ip)
       .catch(() => "Unknown"),
 
-  // عدد واقعی سرعت در کامیت ۱٫۶ وصل می‌شود؛ فعلاً n/a صادقانه
-  getSpeed: async () => ({ download_bps: null, upload_bps: null }),
+  // سرعت واقعی دانلود از داخل تونل (اندازه‌گیری در Rust)؛ آپلود فعلاً
+  // null است. خطا هم null برمی‌گرداند تا UI صادقانه «—» نشان دهد.
+  getSpeed: () => {
+    if (isTauriRuntime()) return invokeTauri("measure_speed");
+    return nativeSend("SPEED").catch(() => ({ download_bps: null, upload_bps: null }));
+  },
 };
 
 function isTauriRuntime() {

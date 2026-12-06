@@ -8,5 +8,6 @@
 pub mod locations;
 pub mod net;
 pub mod signing;
+pub mod speed;
 pub mod xray;
 pub mod xray_config;

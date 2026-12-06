@@ -23,7 +23,12 @@ export default function SpeedMeter({ active }) {
     }
 
     let cancelled = false;
+    let inFlight = false;
     const poll = async () => {
+      // اندازه‌گیری (دانلود ۱MB از داخل تونل) چند ثانیه طول می‌کشد؛
+      // پول‌های همپوشان روی هم سوار نمی‌شوند.
+      if (inFlight) return;
+      inFlight = true;
       try {
         const data = await api.getSpeed();
         if (!cancelled) {
@@ -34,11 +39,13 @@ export default function SpeedMeter({ active }) {
         }
       } catch {
         /* بی‌سروصدا نادیده گرفته میشه؛ دور بعدی دوباره امتحان میشه */
+      } finally {
+        inFlight = false;
       }
     };
 
     poll();
-    const interval = setInterval(poll, 1000);
+    const interval = setInterval(poll, 4000);
     return () => {
       cancelled = true;
       clearInterval(interval);
