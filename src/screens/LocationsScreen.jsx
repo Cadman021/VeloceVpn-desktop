@@ -44,9 +44,16 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
     vpn?.selectedMeta?.id ||
     vpn?.selectedLocation?.id;
 
-  // لیست علاقه‌مندی‌ها و اخیرها از کنترلر VPN
-  const favorites = vpn?.favorites || vpn?.favoriteIds || [];
-  const recents = vpn?.recents || vpn?.recentLocations || [];
+  // لیست علاقه‌مندی‌ها و اخیرها از کنترلر VPN (pinned تا هویت آرایه برای
+  // وابستگی useMemo پایین صفحه ثابت بماند)
+  const favorites = useMemo(
+    () => vpn?.favorites || vpn?.favoriteIds || [],
+    [vpn?.favorites, vpn?.favoriteIds],
+  );
+  const recents = useMemo(
+    () => vpn?.recents || vpn?.recentLocations || [],
+    [vpn?.recents, vpn?.recentLocations],
+  );
 
   useEffect(() => {
     loadLocations();

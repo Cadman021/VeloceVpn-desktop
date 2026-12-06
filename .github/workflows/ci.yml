@@ -66,6 +66,29 @@ jobs:
         working-directory: src-tauri
         run: cargo check --locked
 
+      # تست‌های واحد ماژول‌های خالص (امضا، سخت‌سازی کانفیگ، نگاشت
+      # لوکیشن‌ها). هیچ‌کدام به sidecar یا شبکه نیاز ندارند.
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --locked
+
+  lint-test:
+    name: Lint + unit tests (JS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm test
+
   no-secrets:
     name: Guard against committed secrets
     runs-on: ubuntu-latest

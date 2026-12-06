@@ -9,7 +9,8 @@ export const LANGUAGES = [
   { code: "ru", label: "Русский", dir: "ltr" },
 ];
 
-const STRINGS = {
+// export شده برای تست توازن کلیدها (i18n.test.js)
+export const STRINGS = {
   en: {
     appTitle: "Veloce VPN",
     disconnected: "Disconnected",
