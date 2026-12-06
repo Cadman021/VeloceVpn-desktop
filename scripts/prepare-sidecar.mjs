@@ -1,36 +1,26 @@
 #!/usr/bin/env node
 /**
- * scripts/prepare-sidecar.mjs
+ * scripts/prepare-sidecar.mjs — از فاز ۱ (1.1.0) فقط «رانتایم Xray»
  * ─────────────────────────────────────────────────────────────────────────
- * مرحله‌ی prepare در CI: sidecar بک‌اند و xray را از یک artifact آماده برمی‌دارد
- * و در `src-tauri/binaries/` می‌گذارد تا `tauri build` یک نصب‌کننده‌ی
- * «کارکردی» بسازد.
+ * دیگر sidecar پایتون وجود ندارد؛ xray مستقیم توسط Rust اجرا می‌شود و
+ * native host از سورس همین مخزن ساخته می‌شود (`npm run native-host`).
+ * این اسکریپت فقط xray.exe و geodata را آماده می‌کند تا `tauri build`
+ * یک نصب‌کنندهٔ کارکردی بسازد.
  *
- * منبع artifact با متغیر `VELOCE_SIDECAR_ARTIFACT` (URL) یا پوشه‌ی محلیِ
- * `VELOCE_SIDECAR_DIR` تعیین می‌شود. فایل‌های لازم:
+ * منبع با متغیر `VELOCE_XRAY_ARTIFACT` (URL zip) یا پوشهٔ محلیِ
+ * `VELOCE_XRAY_DIR` تعیین می‌شود (نام‌های قدیمی VELOCE_SIDECAR_*
+ * هنوز خوانده می‌شوند تا مستندات قدیمی نشکند).
  *
- *   backend-x86_64-pc-windows-msvc.exe   (required)
- *   xray.exe                              (required)
- *   veloce-native-host.exe                (اختیاری ولی برای افزونه لازم)
- *   geoip.dat, geosite.dat                (در ریپو هست؛ اگر در artifact بود
- *                                           جایگزین می‌شود)
- *
- * نمونه‌ی استفاده در CI:
- *   env:
- *     VELOCE_SIDECAR_ARTIFACT: ${{ vars.VELOCE_SIDECAR_ARTIFACT }}
- *
- * چرا URL و نه commit؟ باینریِ ۳۷ مگابایتی در تاریخچه‌ی گیت نه باید باشد و
- * نه می‌تواند با راحتی به‌روز شود؛ یک artifact نسخه‌بندی‌شده همان کار را
- * می‌کند و ریپو سبک می‌ماند.
+ *   xray.exe                 (required)
+ *   geoip.dat, geosite.dat   (در ریپو commit شده‌اند؛ اگر در artifact
+ *                             بودند جایگزین می‌شوند)
  *
  * حالت `--stub` (برای CI):
- *   Tauri در build.rs بررسی می‌کند که هر مسیرِ externalBin/resources وجود
- *   داشته باشد، حتی برای `cargo check`. باینری واقعی ۸۰ مگابایتی را برای
- *   یک type-check نمی‌خواهیم دانلود کنیم، پس فایل‌های خالی با همان نام‌ها
- *   ساخته می‌شوند. این فایل‌ها فقط برای عبور از بررسی مسیر هستند و هرگز
- *   نباید در بسته‌بندی استفاده شوند.
+ *   Tauri در build.rs بررسی می‌کند که هر مسیر resources وجود داشته
+ *   باشد، حتی برای `cargo check`. فایل‌های خالی با همان نام‌ها ساخته
+ *   می‌شوند و هرگز نباید بسته‌بندی شوند.
  *
- * خروج: 0 اگر sidecar آماده شد، 1 اگر نه (با پیام واضح برای skip در CI).
+ * خروج: 0 اگر رانتایم آماده شد، 1 اگر نه (با پیام واضح برای skip در CI).
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -48,8 +38,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dest = join(root, "src-tauri", "binaries");
 
 const REQUIRED = ["xray.exe"];
-const BACKEND_PATTERN = /^backend-(?!old).*\.exe$/i;
-const OPTIONAL = ["veloce-native-host.exe", "geoip.dat", "geosite.dat"];
+const OPTIONAL = ["geoip.dat", "geosite.dat"];
 
 function fail(msg) {
   console.error(`❌ ${msg}`);
@@ -69,55 +58,25 @@ function copyInto(srcDir, names) {
 }
 
 function collectFrom(dir, label) {
-  console.log(`📦 sidecar source (${label}): ${dir}`);
+  console.log(`📦 xray source (${label}): ${dir}`);
   const files = readdirSync(dir);
-
-  // نام درست، target triple را دارد (مثل backend-x86_64-pc-windows-msvc.exe).
-  // نسخه‌های قدیمی/پشتیبان مثل backend-old.exe عمداً رد می‌شوند؛ اگر
-  // چند کاندید باشد، جدیدترین انتخاب می‌شود و هشدار داده می‌شود.
-  const candidates = files
-    .filter((f) => BACKEND_PATTERN.test(f) && !/-(old|bak|backup)\b/i.test(f))
-    .map((f) => ({ f, mtime: statSync(join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime);
-
-  if (!candidates.length) fail(`no backend-*.exe in ${dir}`);
-  if (candidates.length > 1) {
-    console.warn(
-      `⚠️  ${candidates.length} backend binaries found; using the newest: ${candidates[0].f}`,
-    );
-  }
-  const backend = candidates[0].f;
 
   const missing = REQUIRED.filter((n) => !files.includes(n));
   if (missing.length) fail(`missing required file(s) in ${dir}: ${missing.join(", ")}`);
 
-  const copied = copyInto(dir, [backend, ...REQUIRED, ...OPTIONAL]);
+  const copied = copyInto(dir, [...REQUIRED, ...OPTIONAL]);
   console.log(`✅ ${copied} file(s) copied to src-tauri/binaries/`);
 }
 
 mkdirSync(dest, { recursive: true });
 
-// فایل‌هایی که tauri.conf.json (externalBin + resources) به آن‌ها اشاره می‌کند.
-// نام sidecar شامل target triple است، پس از host خودِ rustc درمی‌آید.
+// فایل‌هایی که tauri.conf.json (resources) به آن‌ها اشاره می‌کند و
+// build.rs برای cargo check وجودشان را می‌خواهد. native host هم stub
+// می‌شود؛ در بیلد واقعی `npm run native-host` آن را از سورس می‌سازد.
 const STUB_FILES = ["xray.exe", "veloce-native-host.exe"];
 
-function currentTargetTriple() {
-  try {
-    const out = execFileSync("rustc", ["-vV"], { encoding: "utf8" });
-    const host = out.split("\n").find((l) => l.startsWith("host:"));
-    return host ? host.split(":")[1].trim() : null;
-  } catch {
-    return null;
-  }
-}
-
 if (process.argv.includes("--stub")) {
-  const triple = currentTargetTriple();
-  if (!triple) fail("rustc not found — cannot determine the sidecar target triple");
-
-  const ext = triple.includes("windows") ? ".exe" : "";
-  const stubs = [`backend-${triple}${ext}`, ...STUB_FILES];
-  for (const name of stubs) {
+  for (const name of STUB_FILES) {
     const path = join(dest, name);
     if (existsSync(path)) {
       console.log(`  · ${name} already present, left as is`);
@@ -126,23 +85,21 @@ if (process.argv.includes("--stub")) {
     writeFileSync(path, "");
     console.log(`  · ${name} (empty stub)`);
   }
-  console.log("✅ stub sidecar created — cargo check only, do not package this");
+  console.log("✅ stub runtime created — cargo check only, do not package this");
   process.exit(0);
 }
 
-const url = (process.env.VELOCE_SIDECAR_ARTIFACT || "").trim();
-const localDir = (process.env.VELOCE_SIDECAR_DIR || "").trim();
+const url = (process.env.VELOCE_XRAY_ARTIFACT || process.env.VELOCE_SIDECAR_ARTIFACT || "").trim();
+const localDir = (process.env.VELOCE_XRAY_DIR || "").trim();
 
 if (url) {
-  if (!/^https:\/\//.test(url)) fail("VELOCE_SIDECAR_ARTIFACT must be an https URL");
+  if (!/^https:\/\//.test(url)) fail("VELOCE_XRAY_ARTIFACT must be an https URL");
 
-  // artifact ممکن است zip باشد؛ در هر دو حالت کار می‌کند.
   const tmp = join(root, ".sidecar-download");
   mkdirSync(tmp, { recursive: true });
-  const archive = join(tmp, "sidecar.zip");
-  console.log(`⬇️  downloading sidecar artifact ...`);
+  const archive = join(tmp, "xray.zip");
+  console.log(`⬇️  downloading xray runtime ...`);
 
-  // token برای artifactهای خصوصی؛ دانلود public به آن نیازی ندارد.
   const token = process.env.VELOCE_SIDECAR_TOKEN || process.env.GITHUB_TOKEN || "";
   const args = ["-fsSL", "--retry", "3", "-o", archive];
   if (token) args.push("-H", `Authorization: Bearer ${token}`);
@@ -150,31 +107,29 @@ if (url) {
   try {
     execFileSync("curl", args, { stdio: "inherit" });
   } catch {
-    fail("download failed — check VELOCE_SIDECAR_ARTIFACT");
+    fail("download failed — check VELOCE_XRAY_ARTIFACT");
   }
 
   try {
     execFileSync("unzip", ["-o", "-q", archive, "-d", tmp], { stdio: "inherit" });
   } catch {
-    fail("artifact is not a zip — upload the sidecar as a zip archive");
+    fail("artifact is not a zip — upload the xray runtime as a zip archive");
   }
   collectFrom(tmp, "downloaded");
 } else if (localDir) {
   const dir = resolve(localDir);
-  if (!existsSync(dir)) fail(`VELOCE_SIDECAR_DIR does not exist: ${dir}`);
+  if (!existsSync(dir)) fail(`VELOCE_XRAY_DIR does not exist: ${dir}`);
   collectFrom(dir, "local");
 } else {
   fail(
     [
-      "no sidecar source configured.",
+      "no xray runtime source configured.",
       "",
       "  Set one of:",
-      "    VELOCE_SIDECAR_ARTIFACT=https://.../sidecar.zip",
-      "    VELOCE_SIDECAR_DIR=C:\\path\\to\\binaries",
+      "    VELOCE_XRAY_ARTIFACT=https://.../xray.zip",
+      "    VELOCE_XRAY_DIR=C:\\path\\to\\binaries",
       "",
-      "  Or build it locally first:",
-      "    $env:VELOCE_BACKEND_SRC='C:\\path\\to\\Veloce VPN'; npm run backend",
-      "    $env:VELOCE_NATIVE_HOST_SRC='C:\\path\\to\\native-host'; npm run native-host",
+      "  xray.exe (from Xray-core releases) is not committed to this repo.",
     ].join("\n"),
   );
 }

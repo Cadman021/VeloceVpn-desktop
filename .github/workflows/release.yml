@@ -41,29 +41,27 @@ jobs:
         run: npm run build:ext
 
       # ── prepare ───────────────────────────────────────────────────────
-      # بک‌اند و xray در ریپو نیستند (حجم >30MB، بازتوزیع جداگانه). این مرحله
-      # artifact آماده را از متغیر ریپو VELOCE_SIDECAR_ARTIFACT برمی‌دارد.
-      # اگر تنظیم نشده باشد، با هشدار رد می‌شود و نصب‌کننده بدون تونل ساخته
-      # می‌شود؛ مشکلات هرگز پنهان نمی‌مانند.
-      - name: Prepare sidecar (backend + xray)
+      # از 1.1.0 sidecar پایتون وجود ندارد؛ فقط رانتایم xray لازم است.
+      # native host از سورس همین مخزن ساخته می‌شود (build:desktop).
+      # اگر متغیر تنظیم نشده باشد، با هشدار رد می‌شود و نصب‌کننده بدون
+      # تونل ساخته می‌شود؛ مشکلات هرگز پنهان نمی‌مانند.
+      - name: Prepare xray runtime
         shell: pwsh
         env:
-          VELOCE_SIDECAR_ARTIFACT: ${{ vars.VELOCE_SIDECAR_ARTIFACT }}
+          VELOCE_XRAY_ARTIFACT: ${{ vars.VELOCE_XRAY_ARTIFACT || vars.VELOCE_SIDECAR_ARTIFACT }}
         run: |
-          if (-not $env:VELOCE_SIDECAR_ARTIFACT) {
-            Write-Output "::warning::VELOCE_SIDECAR_ARTIFACT is not set — installer will build but cannot connect"
-            "### ⚠️ Sidecar not prepared" >> $env:GITHUB_STEP_SUMMARY
+          if (-not $env:VELOCE_XRAY_ARTIFACT) {
+            Write-Output "::warning::VELOCE_XRAY_ARTIFACT is not set — installer will build but cannot connect"
+            "### ⚠️ Xray runtime not prepared" >> $env:GITHUB_STEP_SUMMARY
             "" >> $env:GITHUB_STEP_SUMMARY
-            "Set the repository variable ``VELOCE_SIDECAR_ARTIFACT`` to a zip URL containing ``backend-*.exe`` and ``xray.exe``." >> $env:GITHUB_STEP_SUMMARY
+            "Set the repository variable ``VELOCE_XRAY_ARTIFACT`` to a zip URL containing ``xray.exe``." >> $env:GITHUB_STEP_SUMMARY
             "" >> $env:GITHUB_STEP_SUMMARY
             "See README §Release process." >> $env:GITHUB_STEP_SUMMARY
             exit 0
           }
           node scripts/prepare-sidecar.mjs
-          $files = Get-ChildItem src-tauri/binaries\*.exe | Select-Object -ExpandProperty Name
-          $files | ForEach-Object { Write-Output "  $_" }
-          "### ✅ Sidecar prepared" >> $env:GITHUB_STEP_SUMMARY
-          $files -join ", " >> $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem src-tauri/binaries/xray.exe | Select-Object -ExpandProperty Name
+          "### ✅ Xray runtime prepared" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Build desktop
         run: npm run build:desktop
@@ -86,7 +84,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     # The proxy layer is Windows-only (win_proxy in main.rs), so a Linux
-    # build cannot tunnel and the sidecar artifact is a Windows .exe. Publishing
+    # build cannot tunnel and the xray artifact is a Windows .exe. Publishing
     # it as a release asset would hand users an installer that silently does
     # nothing, so this job builds and can fail without blocking the release.
     continue-on-error: true
@@ -115,9 +113,9 @@ jobs:
 
       - run: npm run build:ext
 
-      # Stub paths so build.rs is satisfied; bundling an empty sidecar is
+      # Stub paths so build.rs is satisfied; bundling an empty xray stub is
       # harmless because these packages are not attached to the release.
-      - name: Stub sidecar paths
+      - name: Stub runtime paths
         run: node scripts/prepare-sidecar.mjs --stub
 
       - run: npm run build:desktop

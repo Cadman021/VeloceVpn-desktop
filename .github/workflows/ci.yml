@@ -52,22 +52,22 @@ jobs:
           node-version: 20
           cache: npm
 
-      # Tauri's build.rs verifies that every path in externalBin/resources
-      # exists, even for `cargo check`. Downloading the real 80 MB sidecar to
-      # type-check would be wasteful, so create empty stubs with the right
-      # names. They are only used for the path check and never packaged.
-      - name: Stub sidecar paths
+      # Tauri's build.rs verifies that every resource path exists, even
+      # for `cargo check`. Downloading the real xray runtime to
+      # type-check would be wasteful, so create empty stubs with the
+      # right names. They are only used for the path check and never
+      # packaged.
+      - name: Stub runtime paths
         run: node scripts/prepare-sidecar.mjs --stub
 
-      # این مرحله کد Rust را type-check می‌کند (خطاهای کامپایل همین‌جا پیدا
-      # می‌شوند). sidecar خالی است، پس تست اجرایی نیست — برای آن job ویندوزِ
-      # release با artifact واقعی اجرا می‌شود.
+      # این مرحله کد Rust را type-check می‌کند (خطاهای کامپایل همین‌جا
+      # پیدا می‌شوند). xray stub خالی است، پس تست اجرایی نیست.
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --locked
 
       # تست‌های واحد ماژول‌های خالص (امضا، سخت‌سازی کانفیگ، نگاشت
-      # لوکیشن‌ها). هیچ‌کدام به sidecar یا شبکه نیاز ندارند.
+      # لوکیشن‌ها). هیچ‌کدام به xray یا شبکه نیاز ندارند.
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --locked
