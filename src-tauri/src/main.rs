@@ -603,8 +603,8 @@ fn ensure_single_instance() {
     }
 }
 
-/// سرعت واقعی دانلود از داخل تونل (کار 1.6). آپلود فعلاً null است —
-/// عدد جعلی بهتر از اندازه‌گیری غیرواقعی نیست.
+/// سرعت واقعی دانلود و آپلود از داخل تونل (کار 1.6 + آپلود).
+/// هر جهت مستقل null می‌شود اگر پروبش شکست بخورد.
 ///
 /// نکته: state را از `AppHandle` داخل می‌گیریم (هم‌راستا با بقیهٔ
 /// commandهای async پروژه) تا وابستگی به borrow توأم باشد.
@@ -627,23 +627,30 @@ async fn measure_speed(app_handle: tauri::AppHandle) -> Result<serde_json::Value
         .app_data_dir()
         .map(|d| d.join("speed-debug.log"));
     tauri::async_runtime::spawn_blocking(move || {
-        // ۴۰۰ کیلوبایت؛ timeout داخلی ۶ ثانیه. ۱MB روی نودهای آهسته
-        // (چند صد KB/s) عملاً از deadline رد می‌شد و متر همیشه «—» می‌داد.
-        let result = speed::measure_download_bps(port, 400_000);
+        // هر پروب پنجرهٔ نمونه‌برداری ~۲ ثانیه‌ای دارد و روی نود کند
+        // همان‌جا قطع می‌شود؛ حجم درخواستی فقط سقف نمونه است.
+        let download = speed::measure_download_bps(port, 2_000_000);
+        let upload = speed::measure_upload_bps(port, 2_000_000);
         if let Some(path) = &log_path {
-            let line = match &result {
-                Ok(b) => format!("OK port={port} bps={b:.0}\n"),
-                Err(e) => format!("ERR port={port} {e}\n"),
+            let fmt = |r: &Result<f64, String>| match r {
+                Ok(b) => format!("{b:.0}"),
+                Err(e) => format!("ERR:{e}"),
             };
-            let _ = std::fs::write(path, line);
+            let _ = std::fs::write(
+                path,
+                format!("port={port} down={} up={}\n", fmt(&download), fmt(&upload)),
+            );
         }
-        match result {
-            Ok(bps) => serde_json::json!({ "download_bps": bps, "upload_bps": null }),
-            Err(e) => {
-                eprintln!("[speed] probe on port {port} failed: {e}");
-                serde_json::json!({ "download_bps": null, "upload_bps": null })
-            }
+        if let Err(e) = &download {
+            eprintln!("[speed] download probe on port {port} failed: {e}");
         }
+        if let Err(e) = &upload {
+            eprintln!("[speed] upload probe on port {port} failed: {e}");
+        }
+        serde_json::json!({
+            "download_bps": download.ok(),
+            "upload_bps": upload.ok(),
+        })
     })
     .await
     .map_err(|e| format!("join: {e}"))

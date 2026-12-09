@@ -25,8 +25,8 @@ export default function SpeedMeter({ active }) {
     let cancelled = false;
     let inFlight = false;
     const poll = async () => {
-      // اندازه‌گیری (دانلود ۱MB از داخل تونل) چند ثانیه طول می‌کشد؛
-      // پول‌های همپوشان روی هم سوار نمی‌شوند.
+      // هر پول دو پروب پنجره‌ای (دانلود+آپلود) است و چند ثانیه طول
+      // می‌کشد؛ پول‌های همپوشان روی هم سوار نمی‌شوند.
       if (inFlight) return;
       inFlight = true;
       try {
@@ -38,15 +38,19 @@ export default function SpeedMeter({ active }) {
           setUp(data.upload_bps ?? null);
         }
       } catch (err) {
-        // برای عیب‌یابی در devtools؛ متر «—» می‌ماند تا دور بعدی
+        // خطا نباید عدد قدیمی را برای همیشه روی متر قفل کند
         console.warn("[speed] measure failed:", err);
+        if (!cancelled) {
+          setDown(null);
+          setUp(null);
+        }
       } finally {
         inFlight = false;
       }
     };
 
     poll();
-    const interval = setInterval(poll, 4000);
+    const interval = setInterval(poll, 5000);
     return () => {
       cancelled = true;
       clearInterval(interval);

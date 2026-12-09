@@ -139,13 +139,16 @@ fn handle_inner(raw: &[u8]) -> Result<serde_json::Value, String> {
                 .lock()
                 .ok()
                 .and_then(|g| g.as_ref().map(|h| h.port()));
-            let bps = match port {
-                Some(p) => speed::measure_download_bps(p, 400_000).ok(),
-                None => None,
+            let (download_bps, upload_bps) = match port {
+                Some(p) => (
+                    speed::measure_download_bps(p, 2_000_000).ok(),
+                    speed::measure_upload_bps(p, 2_000_000).ok(),
+                ),
+                None => (None, None),
             };
             Ok(serde_json::json!({
                 "ok": true,
-                "data": { "download_bps": bps, "upload_bps": null }
+                "data": { "download_bps": download_bps, "upload_bps": upload_bps }
             }))
         }
         other => Err(format!("unknown_action:{other}")),

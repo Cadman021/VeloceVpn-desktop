@@ -202,8 +202,13 @@ pub fn start(
 fn kill_tree(pid: u32) {
     #[cfg(target_os = "windows")]
     {
+        // بدون CREATE_NO_WINDOW، taskkill (پردازهٔ کنسولی) یک پنجرهٔ
+        // کنسول می‌سازد که موقع disconnect چشمک می‌زند؛ خودِ xray در
+        // start() همین فلگ را دارد ولی اینجا جا افتاده بود.
+        use std::os::windows::process::CommandExt;
         let _ = Command::new("taskkill")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
     }
     #[cfg(not(target_os = "windows"))]

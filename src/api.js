@@ -64,8 +64,9 @@ export const api = {
       .then((d) => d.ip)
       .catch(() => "Unknown"),
 
-  // سرعت واقعی دانلود از داخل تونل (اندازه‌گیری در Rust)؛ آپلود فعلاً
-  // null است. خطا هم null برمی‌گرداند تا UI صادقانه «—» نشان دهد.
+  // سرعت واقعی دانلود و آپلود از داخل تونل (اندازه‌گیری در Rust).
+  // هر جهت ممکن است مستقل null باشد؛ خطا هم null برمی‌گرداند تا UI
+  // صادقانه «—» نشان دهد.
   getSpeed: () => {
     if (isTauriRuntime()) return invokeTauri("measure_speed");
     return nativeSend("SPEED").catch(() => ({ download_bps: null, upload_bps: null }));
