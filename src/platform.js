@@ -152,6 +152,26 @@ export async function storageSet(dataObj) {
   });
 }
 
+// باز کردن یک لینک بیرونی در مرورگر سیستم. در دسکتاپ از shell.open
+// تائوری استفاده می‌کنیم (فقط URLهای http/https پذیرفته می‌شوند)؛ در
+// افزونه پنجرهٔ تب جدید کروم.
+export async function openExternal(url) {
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
+    throw new Error("invalid_url");
+  }
+  if (isTauri()) {
+    const { open } = await import("@tauri-apps/api/shell");
+    return open(url);
+  }
+  if (isExtension()) {
+    return new Promise((resolve) => {
+      chrome.tabs.create({ url }, () => resolve());
+    });
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+  return undefined;
+}
+
 export const platform = {
   enableSystemProxy,
   disableSystemProxy,
@@ -159,4 +179,5 @@ export const platform = {
   ensureBackendReady,
   storageGet,
   storageSet,
+  openExternal,
 };

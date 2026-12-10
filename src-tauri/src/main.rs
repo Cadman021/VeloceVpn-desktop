@@ -656,6 +656,109 @@ async fn measure_speed(app_handle: tauri::AppHandle) -> Result<serde_json::Value
     .map_err(|e| format!("join: {e}"))
 }
 
+// ── بررسی به‌روزرسانی ────────────────────────────────────────────────
+// آخرین نسخهٔ پایدار از Releases گیت‌هاب خوانده می‌شود (نه پیش‌انتشار و
+// نه draft). مقایسه در Rust انجام می‌شود تا نیازی به CSP برای
+// api.github.com نباشد؛ فایل‌های استاتیک هم همان‌جا verifiقه می‌شوند.
+const GITHUB_OWNER_REPO: &str = "Cadman021/VeloceVpn-desktop";
+const GITHUB_RELEASES_PAGE: &str = "https://github.com/Cadman021/VeloceVpn-desktop/releases/latest";
+
+#[derive(serde::Serialize)]
+struct UpdateInfo {
+    current: String,
+    latest: String,
+    has_update: bool,
+    url: String,
+    release_notes: String,
+}
+
+/// «v1.2.3» → (1,2,3). هر پیش‌شمارهٔ غیرعددی (مثل -rc1) نادیده گرفته
+/// می‌شود؛ برای بررسی «نسخهٔ جدیدتر هست؟» کافی است.
+fn parse_version(raw: &str) -> Option<(u64, u64, u64)> {
+    let core = raw.trim().trim_start_matches(['v', 'V']);
+    // فقط بخش عددیِ ابتدای هر قطعه (قبل از - + یا حروف)
+    let mut parts = core.split('.');
+    let mut nums = [0u64; 3];
+    for slot in nums.iter_mut() {
+        let seg = parts.next()?;
+        let digits: String = seg.chars().take_while(|c| c.is_ascii_digit()).collect();
+        *slot = if digits.is_empty() { 0 } else { digits.parse().ok()? };
+    }
+    Some((nums[0], nums[1], nums[2]))
+}
+
+/// true فقط وقتی `latest` اکیداً جدیدتر از `current` باشد.
+fn is_newer(latest: &str, current: &str) -> bool {
+    match (parse_version(latest), parse_version(current)) {
+        (Some(l), Some(c)) => l > c,
+        _ => false,
+    }
+}
+
+#[tauri::command]
+async fn check_for_updates() -> Result<UpdateInfo, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = format!(
+            "https://api.github.com/repos/{GITHUB_OWNER_REPO}/releases/latest"
+        );
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(4))
+            .timeout(std::time::Duration::from_secs(8))
+            .user_agent(concat!("veloce-desktop/", env!("CARGO_PKG_VERSION")))
+            .build();
+        let resp = agent
+            .get(&url)
+            .set("Accept", "application/vnd.github+json")
+            .call()
+            .map_err(|e| format!("update_check_failed: {e}"))?;
+        // ureq بدون feature «json» ساخته شده؛ بدنه را خودمان parse می‌کنیم
+        use std::io::Read as _;
+        let mut body_bytes = Vec::new();
+        resp.into_reader()
+            .take(1_000_000)
+            .read_to_end(&mut body_bytes)
+            .map_err(|e| format!("update_check_read: {e}"))?;
+        let body: serde_json::Value = serde_json::from_slice(&body_bytes)
+            .map_err(|e| format!("update_check_bad_json: {e}"))?;
+        // /latest هرگز پیش‌انتشار/draft برنمی‌گرداند، ولی برای اطمینان:
+        if body.get("draft").and_then(|v| v.as_bool()) == Some(true)
+            || body.get("prerelease").and_then(|v| v.as_bool()) == Some(true)
+        {
+            return Err("update_check_no_stable".into());
+        }
+        let latest = body
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .ok_or("update_check_no_tag")?
+            .to_string();
+        let html_url = body
+            .get("html_url")
+            .and_then(|v| v.as_str())
+            .unwrap_or(GITHUB_RELEASES_PAGE)
+            .to_string();
+        let notes = body
+            .get("body")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let has_update = is_newer(&latest, &current);
+        Ok(UpdateInfo {
+            current,
+            latest,
+            has_update,
+            url: if has_update {
+                html_url
+            } else {
+                GITHUB_RELEASES_PAGE.to_string()
+            },
+            release_notes: notes,
+        })
+    })
+    .await
+    .map_err(|e| format!("join: {e}"))?
+}
+
 fn build_tray() -> SystemTray {
     let show = CustomMenuItem::new("show".to_string(), "Open Veloce VPN");
     let quit = CustomMenuItem::new("quit".to_string(), "Quit");
@@ -685,6 +788,7 @@ fn main() {
             disconnect_vpn,
             get_vpn_status,
             measure_speed,
+            check_for_updates,
         ])
         .setup(|app| {
             app.manage(VpnState {
@@ -742,4 +846,34 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::{is_newer, parse_version};
+
+    #[test]
+    fn parses_common_version_shapes() {
+        assert_eq!(parse_version("1.2.3"), Some((1, 2, 3)));
+        assert_eq!(parse_version("v1.0.0"), Some((1, 0, 0)));
+        assert_eq!(parse_version("V2.10.4"), Some((2, 10, 4)));
+        // پیش‌شماره/متادیتا نادیده گرفته می‌شوند
+        assert_eq!(parse_version("1.2.3-rc1"), Some((1, 2, 3)));
+        assert_eq!(parse_version("1.2.3+build5"), Some((1, 2, 3)));
+        // قطعهٔ کاملاً غیرعددی = 0
+        assert_eq!(parse_version("1.2.x"), Some((1, 2, 0)));
+        assert_eq!(parse_version("garbage"), None);
+    }
+
+    #[test]
+    fn only_strictly_newer_triggers_an_update() {
+        assert!(is_newer("1.1.0", "1.0.0"));
+        assert!(is_newer("v2.0.0", "1.9.9"));
+        assert!(is_newer("1.0.10", "1.0.9"));
+        assert!(!is_newer("1.0.0", "1.0.0"));
+        assert!(!is_newer("v1.0.0", "1.0.0"));
+        assert!(!is_newer("0.9.0", "1.0.0"));
+        // نسخهٔ نامعتبر هرگز «جدیدتر» نیست (fail-soft)
+        assert!(!is_newer("garbage", "1.0.0"));
+    }
 }

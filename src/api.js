@@ -71,6 +71,13 @@ export const api = {
     if (isTauriRuntime()) return invokeTauri("measure_speed");
     return nativeSend("SPEED").catch(() => ({ download_bps: null, upload_bps: null }));
   },
+
+  // آخرین نسخهٔ پایدار از Releases گیت‌هاب. فقط دسکتاپ (افزونه از
+  // native host این را ندارد). خروجی: {current, latest, has_update, url, release_notes}
+  checkForUpdates: () => {
+    if (isTauriRuntime()) return invokeTauri("check_for_updates");
+    return Promise.reject(new Error("update_check_unsupported"));
+  },
 };
 
 function isTauriRuntime() {

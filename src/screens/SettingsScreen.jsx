@@ -4,14 +4,26 @@ import AdblockToggle from "../components/AdblockToggle.jsx";
 import { ListIcon } from "../components/icons.jsx";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/tauri";
-import { isTauri } from "../platform.js";
+import { isTauri, openExternal } from "../platform.js";
+import { api } from "../api.js";
 
 const APP_VERSION = "1.1.0";
+const GITHUB_PROFILE = "https://github.com/Cadman021";
+
+function openLink(url) {
+  // خطای باز کردن لینک نباید صفحه را بشکند (مثلاً در افزونه)
+  openExternal(url).catch((err) => console.warn("openExternal failed:", err));
+}
 
 export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
   const { t, lang, setLang } = useI18n();
   const { theme, setTheme } = useTheme();
   const [autoStart, setAutoStart] = useState(false);
+
+  // وضعیت بررسی به‌روزرسانی
+  // idle | checking | up-to-date | available | error
+  const [updateState, setUpdateState] = useState("idle");
+  const [updateInfo, setUpdateInfo] = useState(null);
 
   useEffect(() => {
     // در افزونه (بدون Tauri) commandی وجود ندارد؛ بدون guard هر بار
@@ -19,6 +31,25 @@ export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
     if (!isTauri()) return;
     invoke("get_autostart_state").then(setAutoStart).catch(console.error);
   }, []);
+
+  useEffect(() => {
+    // بررسی خودکار یک‌بار هنگام باز کردن تنظیمات
+    if (!isTauri()) return;
+    checkUpdates();
+  }, []);
+
+  async function checkUpdates() {
+    if (!isTauri()) return;
+    setUpdateState("checking");
+    try {
+      const info = await api.checkForUpdates();
+      setUpdateInfo(info);
+      setUpdateState(info?.has_update ? "available" : "up-to-date");
+    } catch (err) {
+      console.warn("update check failed:", err);
+      setUpdateState("error");
+    }
+  }
 
   const handleToggleAutostart = async (e) => {
     const newValue = e.target.checked;
@@ -28,6 +59,37 @@ export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
     } catch (err) {
       console.error("Failed to toggle autostart:", err);
     }
+  };
+
+  const renderUpdateRow = () => {
+    if (updateState === "checking") {
+      return (
+        <span className="update-status">{t("checkingForUpdates")}</span>
+      );
+    }
+    if (updateState === "available" && updateInfo) {
+      return (
+        <button
+          className="update-btn update-btn--available"
+          onClick={() => openLink(updateInfo.url)}
+        >
+          {t("updateAvailable")} {updateInfo.latest} ›
+        </button>
+      );
+    }
+    return (
+      <button
+        className="update-btn"
+        disabled={updateState === "checking"}
+        onClick={checkUpdates}
+      >
+        {updateState === "error"
+          ? t("checkFailed")
+          : updateState === "up-to-date"
+            ? t("upToDate")
+            : t("checkForUpdates")}
+      </button>
+    );
   };
 
   return (
@@ -109,6 +171,16 @@ export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
           </div>
         </div>
 
+        {/* ── به‌روزرسانی ── */}
+        <div className="settings-section">
+          <div className="settings-row" style={{ cursor: "default" }}>
+            <span className="settings-row-label">
+              {t("version")} v{updateInfo?.current || APP_VERSION}
+            </span>
+            {renderUpdateRow()}
+          </div>
+        </div>
+
         <div className="settings-section">
           <a
             className="settings-row"
@@ -131,7 +203,14 @@ export default function SettingsScreen({ vpn, onBack, onOpenBypass }) {
 
       <div className="settings-footer">
         <div>v{APP_VERSION}</div>
-        <div>{t("poweredBy")}</div>
+        <button
+          type="button"
+          className="powered-by-link"
+          onClick={() => openLink(GITHUB_PROFILE)}
+          title={GITHUB_PROFILE}
+        >
+          {t("poweredBy")}
+        </button>
       </div>
     </div>
   );
