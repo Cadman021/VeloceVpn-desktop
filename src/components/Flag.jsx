@@ -5,10 +5,14 @@ import { useEffect, useRef, useState } from "react";
 // (نه load، نه onError) — نتیجه‌اش یک img خالی است. پس:
 //  ۱) کد کشور معتبر (ISO 3166-1 alpha-2) لازم است، وگرنه همان اول
 //     fallback می‌شود.
-//  ۲) اگر تصویر تا مهلت کوتاه *load نشد*، fallback جایگزین می‌شود؛
-//     تصویری که با موفقیت load شده هرگز عوض نمی‌شود.
-//  ۳) fallback یک بج کد کشور است، نه مستطیل خاکستری بی‌معنا.
-const FALLBACK_MS = 4000;
+//  ۲) تصویرِ بارگذاری‌شده هرگز با fallback عوض نمی‌شود: هم onLoad ردیابی
+//     می‌شود، هم در لحظهٔ تایم‌اوت complete/naturalWidth چک می‌شود (عکس
+//     کش‌شده ممکن است قبل از وصل‌شدن onLoad کامل شده باشد).
+//  ۳) قبل از تسلیم، یک retry با دور زدن کش داریم — خطای گذرای شبکه یا
+//     صفِ پشت درخواست‌های هم‌زمان نباید پرچم سالم را به بج تبدیل کند.
+//  ۴) fallback یک بج کد کشور است، نه مستطیل خاکستری بی‌معنا.
+const LOAD_TIMEOUT_MS = 6000;
+const MAX_ATTEMPTS = 2; // تلاش اول + یک retry
 const FLAG_BASE = "https://flagcdn.com/w40";
 
 function isValidCode(code) {
@@ -18,23 +22,41 @@ function isValidCode(code) {
 export default function Flag({ countryCode, className = "flag-img" }) {
   const code = isValidCode(countryCode) ? countryCode.toLowerCase() : null;
   const [failed, setFailed] = useState(!code);
+  const [attempt, setAttempt] = useState(0);
   const loadedRef = useRef(false);
+  const imgRef = useRef(null);
 
   // تغییر کشور در همان تایل (سوییچ تب/لوکیشن) باید وضعیت را ریست کند
   useEffect(() => {
     loadedRef.current = false;
     setFailed(!code);
+    setAttempt(0);
   }, [code]);
 
-  // timeout فقط تا وقتی که تصویر load نشده فعال است؛ به‌محض onLoad
-  // تایمر لغو می‌شود تا پرچمِ سالم هرگز به بج تبدیل نشود.
+  // تایم‌اوت هر تلاش: اگر عکس کامل شده (حتی بی‌آنکه onLoad دیده شود)
+  // نگهش می‌داریم؛ وگرنه یک retry، و تازه بعد از تلاش آخر fallback.
   useEffect(() => {
     if (!code || failed) return;
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      loadedRef.current = true;
+      return;
+    }
     const t = setTimeout(() => {
-      if (!loadedRef.current) setFailed(true);
-    }, FALLBACK_MS);
+      const el = imgRef.current;
+      if (el && el.complete && el.naturalWidth > 0) {
+        loadedRef.current = true;
+        return;
+      }
+      loadedRef.current = false;
+      if (attempt + 1 < MAX_ATTEMPTS) {
+        setAttempt(attempt + 1);
+      } else {
+        setFailed(true);
+      }
+    }, LOAD_TIMEOUT_MS);
     return () => clearTimeout(t);
-  }, [code, failed]);
+  }, [code, failed, attempt]);
 
   if (failed || !code) {
     return (
@@ -44,16 +66,25 @@ export default function Flag({ countryCode, className = "flag-img" }) {
     );
   }
 
+  const src = attempt > 0 ? `${FLAG_BASE}/${code}.png?retry=${attempt}` : `${FLAG_BASE}/${code}.png`;
+
   return (
     <img
+      ref={imgRef}
       className={className}
-      src={`${FLAG_BASE}/${code}.png`}
+      src={src}
       alt={code}
-      loading="lazy"
       onLoad={() => {
         loadedRef.current = true;
       }}
-      onError={() => setFailed(true)}
+      onError={() => {
+        loadedRef.current = false;
+        if (attempt + 1 < MAX_ATTEMPTS) {
+          setAttempt(attempt + 1);
+        } else {
+          setFailed(true);
+        }
+      }}
     />
   );
 }
