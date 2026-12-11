@@ -1,4 +1,18 @@
 import { useI18n } from "../i18n.jsx";
+import { PowerIcon, ArrowRightIcon } from "./icons.jsx";
+
+// برچسب نمایشی پروتکل واقعی کانفیگ انتخاب‌شده (اسکیم URI از بک‌اند).
+const PROTOCOL_LABELS = {
+  vless: "VLESS",
+  vmess: "VMess",
+  trojan: "Trojan",
+  ss: "Shadowsocks",
+  shadowsocks: "Shadowsocks",
+  hysteria2: "Hysteria2",
+  hysteria: "Hysteria",
+  tuic: "TUIC",
+  wireguard: "WireGuard",
+};
 
 const STATUS_KEY_MAP = {
   "Disconnected": "disconnected",
@@ -8,34 +22,80 @@ const STATUS_KEY_MAP = {
   "Switching...": "switching",
 };
 
+// هیرو خانه طبق دیزاین: بج وضعیت + تیتر بزرگ + خط WireGuard/تایمر +
+// دکمهٔ پیل Connect/Disconnect با دایرهٔ پاور.
 export default function PowerButton({
-  isConnected, isReconnecting, isTransitioning, statusText, elapsed, onClick,
+  isConnected, isReconnecting, isTransitioning, statusText, elapsed, protocol, onClick,
 }) {
   const { t } = useI18n();
-  const btnClass = [
-    "power-btn",
-    isConnected && !isReconnecting ? "connected" : "",
-    isReconnecting ? "reconnecting" : "",
-    isTransitioning ? "loading" : "",
-  ].filter(Boolean).join(" ");
-
-  const labelClass = [
-    "status-label",
-    isConnected && !isReconnecting ? "connected" : "",
-    isReconnecting ? "reconnecting" : "",
-  ].filter(Boolean).join(" ");
-
+  const protocolKey = typeof protocol === "string" ? protocol.toLowerCase() : "";
+  const protocolLabel =
+    PROTOCOL_LABELS[protocolKey] || (protocolKey ? protocolKey.toUpperCase() : null);
   const displayStatus = STATUS_KEY_MAP[statusText] ? t(STATUS_KEY_MAP[statusText]) : statusText;
 
+  const connected = isConnected && !isReconnecting;
+  const pillState = isReconnecting
+    ? "is-reconnecting"
+    : connected
+      ? "is-connected"
+      : "";
+
+  const heading = isReconnecting
+    ? displayStatus
+    : connected
+      ? t("tunnelEncrypted")
+      : isTransitioning
+        ? displayStatus
+        : t("trafficExposed");
+
+  const buttonLabel = isTransitioning && !isConnected
+    ? displayStatus
+    : connected || isReconnecting
+      ? t("disconnect")
+      : t("connectToVpn");
+
+  const pillClass = [
+    "status-pill",
+    connected ? "is-connected" : "",
+    isReconnecting ? "is-reconnecting" : "",
+  ].filter(Boolean).join(" ");
+
+  const btnClass = [
+    "power-pill",
+    pillState,
+    isTransitioning ? "is-loading" : "",
+  ].filter(Boolean).join(" ");
+
+  const timer = elapsed || "00:00:00";
+
   return (
-    <div className="power-section">
-      <div className={btnClass} onClick={isTransitioning ? undefined : onClick}>
-        <svg viewBox="0 0 24 24">
-          <path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z" />
-        </svg>
+    <div className="hero">
+      <span className={pillClass}>
+        <span className="dot" />
+        {displayStatus}
+      </span>
+      <div className="hero-heading">{heading}</div>
+      <div className="hero-sub">
+        {protocolLabel || t("wireGuard")} · {timer}
       </div>
-      <div className={labelClass}>{displayStatus}</div>
-      <div className="timer-label">{elapsed}</div>
+      <button
+        type="button"
+        className={btnClass}
+        disabled={isTransitioning}
+        onClick={onClick}
+      >
+        <span className="power-circle">
+          <PowerIcon />
+        </span>
+        <span className="power-label">{buttonLabel}</span>
+        {connected ? (
+          <span className="power-state">{t("active")}</span>
+        ) : (
+          <span className="power-arrow flip-rtl">
+            <ArrowRightIcon />
+          </span>
+        )}
+      </button>
     </div>
   );
 }

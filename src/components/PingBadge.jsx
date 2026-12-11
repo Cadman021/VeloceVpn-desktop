@@ -20,6 +20,7 @@ export default function PingBadge({ ms, unreachable = false }) {
       <span className={`signal-bars bars-${signalLevel(ms)}`}>
         <span /><span /><span /><span />
       </span>
+      {ms} ms
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useI18n } from "../i18n.jsx";
+import { BackIcon, ListIcon, GlobeIcon, PlusIcon, XIcon } from "../components/icons.jsx";
 
 export default function BypassScreen({ vpn, onBack, showToast }) {
   const { t } = useI18n();
@@ -48,51 +49,69 @@ export default function BypassScreen({ vpn, onBack, showToast }) {
 
   return (
     <div className="screen">
-      <div className="header">
-        <div className="back-btn" onClick={onBack}>❮</div>
-        <div className="brand-title">{t("bypassList")}</div>
+      <div className="header-sub">
+        <button type="button" className="square-btn" onClick={onBack} title={t("back")}>
+          <BackIcon className="flip-rtl" />
+        </button>
+        <div className="header-title">{t("bypassList")}</div>
         <div />
       </div>
 
-      <div className="info-box" style={{ margin: "0 16px 12px" }}>
-        <strong>{t("bypassList")}</strong>
-        <br />
-        {t("bypassListDesc") ||
-          "Websites in this list will bypass the VPN connection while Veloce VPN is active."}
+      <div className="info-card">
+        <div className="info-card-head">
+          <ListIcon />
+          <span className="info-card-title">{t("splitTunneling")}</span>
+          <span className="mini-card-count">
+            {safeDomainsList.length} {t("rules")}
+          </span>
+        </div>
+        <div className="info-card-desc">
+          {t("bypassListDesc") ||
+            "Websites in this list will bypass the VPN connection while Veloce VPN is active."}
+        </div>
       </div>
 
-      <div className="scroll-list" style={{ flex: 1, padding: "0 16px 12px" }}>
-        <form onSubmit={handleAddDomain} style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-          <input
-            type="text"
-            className="text-input"
-            placeholder={t("domainPlaceholder") || "example.com"}
-            value={domainInput}
-            onChange={(e) => {
-              setDomainInput(e.target.value);
-              setDomainError("");
-            }}
-          />
-          <button type="submit" className="add-btn">
-            +
-          </button>
-        </form>
+      <div className="field-label">{t("domainName")}</div>
+      <form onSubmit={handleAddDomain} className="input-group" style={{ marginBottom: 0 }}>
+        <input
+          type="text"
+          className={`text-input${domainError ? " input-error" : ""}`}
+          placeholder={t("domainPlaceholder") || "bank.local or internal.net"}
+          value={domainInput}
+          onChange={(e) => {
+            setDomainInput(e.target.value);
+            setDomainError("");
+          }}
+        />
+        <button type="submit" className="add-btn">
+          <PlusIcon />
+          {t("add")}
+        </button>
+      </form>
 
-        {domainError && (
-          <div style={{ color: "var(--danger)", fontSize: 12, marginBottom: 12 }}>
-            {domainError}
-          </div>
-        )}
+      {domainError && <div className="field-error">{domainError}</div>}
 
+      <div className="bypass-panel">
         {safeDomainsList.length === 0 ? (
-          <div className="empty-msg">{t("noDomainsAdded") || "No domains added yet."}</div>
+          <div className="empty-state">
+            <span className="empty-icon">
+              <GlobeIcon />
+            </span>
+            <div className="empty-title">{t("noDomainsAdded")}</div>
+            <div className="empty-sub">{t("noDomainsDesc")}</div>
+          </div>
         ) : (
           safeDomainsList.map((domain) => (
-            <div key={domain} className="list-item">
+            <div key={domain} className="domain-item">
               <span>{domain}</span>
-              <span className="del-btn" onClick={() => handleRemoveDomain(domain)}>
-                ✕
-              </span>
+              <button
+                type="button"
+                className="del-btn"
+                onClick={() => handleRemoveDomain(domain)}
+                title="Remove"
+              >
+                <XIcon />
+              </button>
             </div>
           ))
         )}

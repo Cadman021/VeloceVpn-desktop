@@ -4,6 +4,15 @@ import Flag from "../components/Flag.jsx";
 import PingBadge from "../components/PingBadge.jsx";
 import { useI18n } from "../i18n.jsx";
 import { ensureBackendReady, measureProxyPing } from "../platform.js";
+import {
+  BackIcon,
+  BoltIcon,
+  PinIcon,
+  SearchIcon,
+  StarIcon,
+  ChevronRightIcon,
+  ChevronDownIcon,
+} from "../components/icons.jsx";
 
 // انوم تب‌های برنامه معادل نسخه فلاتر
 const LOCATION_TABS = {
@@ -23,6 +32,13 @@ async function measureLocationPing(rawHost, port = 443) {
     console.error(`Ping failed for ${rawHost}:`, err);
     return { ping: null, unreachable: true };
   }
+}
+
+function pingDotClass(loc) {
+  if (loc.ping == null || loc.unreachable) return "";
+  if (loc.ping < 1100) return "good";
+  if (loc.ping < 2500) return "medium";
+  return "";
 }
 
 export default function LocationsScreen({ vpn, onBack, showToast }) {
@@ -236,23 +252,9 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
     return list;
   }, [allLocations, favorites]);
 
-  // بج وضعیت متصل/فعال
+  // بج وضعیت فعال — فقط برای سرور انتخاب‌شدهٔ فعلی
   const renderActiveBadge = () => (
-    <span
-      style={{
-        fontSize: "10px",
-        fontWeight: "bold",
-        color: "#3b82f6",
-        backgroundColor: "rgba(59, 130, 246, 0.15)",
-        border: "1px solid rgba(59, 130, 246, 0.4)",
-        borderRadius: "6px",
-        padding: "2px 6px",
-        marginRight: "6px",
-        marginLeft: "6px",
-      }}
-    >
-      {t("active") || "فعال"}
-    </span>
+    <span className="active-badge">{t("active")}</span>
   );
 
   // رندر هر سطر شهر / سرور
@@ -265,93 +267,55 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
     return (
       <div
         key={loc.id}
-        className="city-item"
-        style={{
-          paddingLeft: inAccordion ? "28px" : "16px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingTop: "10px",
-          paddingBottom: "10px",
-          cursor: "pointer",
-          borderBottom: "1px solid rgba(255, 255, 255, 0.05)",
-        }}
+        className={`city-item ${isSelected ? "selected" : ""}`}
         onClick={() => handleSelect(country, loc)}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Flag countryCode={countryCode} />
-          <span
-            className="city-name"
-            style={{
-              fontWeight: isSelected ? "bold" : "normal",
-              color: isSelected ? "#3b82f6" : "inherit",
-              fontSize: "13px",
-            }}
-          >
+        <div className="city-left">
+          {!inAccordion && <Flag countryCode={countryCode} />}
+          <span className={`city-dot ${pingDotClass(loc)}`} />
+          <span className="city-name">
             {loc.city}
+            {isSelected && renderActiveBadge()}
           </span>
-          {isSelected && renderActiveBadge()}
         </div>
 
-        {/* ── بخش ۴ حالته سمت راست ── */}
         <div
           className="city-item-right"
-          style={{ display: "flex", alignItems: "center", gap: "8px" }}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* حالت ۱: در حال انجام تست پینگ */}
           {isTesting ? (
-            <span className="spinner" style={{ width: 14, height: 14 }} />
-          ) : 
-          /* حالت ۲: غیرقابل دسترس (Timeout) - کلیک روی آن تست مجدد اجرا می‌کند */
-          loc.unreachable ? (
+            <span className="spinner" />
+          ) : loc.unreachable ? (
             <span
-              style={{ color: "#ef4444", fontSize: "11px", fontWeight: "600", cursor: "pointer" }}
+              className="timeout-text"
               onClick={(e) => {
                 e.stopPropagation();
                 testSinglePing(loc);
               }}
-              title="کلیک برای تست مجدد"
+              title={t("testPing")}
             >
-              {t("timeout") || "Timeout"}
+              {t("timeout")}
             </span>
-          ) : 
-          /* حالت ۳: دارای پینگ (غیرقابل کلیک) */
-          loc.ping != null ? (
+          ) : loc.ping != null ? (
             <PingBadge ms={loc.ping} unreachable={false} />
           ) : (
-            /* حالت ۴: هنوز تست نشده (آیکون ⚡ قابل کلیک) */
             <button
-              title={t("testPing") || "تست پینگ"}
-              style={{
-                background: "rgba(255, 255, 255, 0.06)",
-                border: "1px solid rgba(255, 255, 255, 0.12)",
-                borderRadius: "6px",
-                cursor: "pointer",
-                fontSize: "13px",
-                padding: "2px 6px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+              type="button"
+              className="test-ping-btn"
+              title={t("testPing")}
               onClick={(e) => {
                 e.stopPropagation();
                 testSinglePing(loc);
               }}
             >
-              ⚡
+              <BoltIcon />
             </button>
           )}
 
-          {/* دکمه ستاره علاقه‌مندی‌ها */}
-          <span
+          <button
+            type="button"
             className={`fav-star ${isFav ? "active" : ""}`}
-            style={{
-              cursor: "pointer",
-              fontSize: "18px",
-              color: isFav ? "#f59e0b" : "#6b7280",
-              marginLeft: "4px",
-            }}
+            title={t("favorite")}
             onClick={(e) => {
               e.stopPropagation();
               if (vpn && typeof vpn.toggleFavorite === "function") {
@@ -359,185 +323,126 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
               }
             }}
           >
-            {isFav ? "★" : "☆"}
-          </span>
+            <StarIcon filled={isFav} />
+          </button>
         </div>
       </div>
     );
   };
 
+  const renderEmpty = (titleKey, subKey) => (
+    <div className="empty-state">
+      <span className="empty-icon">
+        <PinIcon />
+      </span>
+      <div className="empty-title">{t(titleKey)}</div>
+      {subKey && <div className="empty-sub">{t(subKey)}</div>}
+    </div>
+  );
+
   return (
     <div className="screen">
-      {/* ── هدر بالا ── */}
-      <div
-        className="header"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <div
-          className="back-btn"
-          onClick={onBack}
-          style={{ cursor: "pointer", fontSize: "18px" }}
-        >
-          ❮
-        </div>
-        <div
-          className="brand-title"
-          style={{ fontWeight: "bold", fontSize: "16px" }}
-        >
-          🌐 {t("locations") || "لوکیشن‌ها"}
+      {/* هدر: بازگشت | عنوان وسط | تست پینگ همه */}
+      <div className="header-sub">
+        <button type="button" className="square-btn" onClick={onBack} title={t("back")}>
+          <BackIcon className="flip-rtl" />
+        </button>
+        <div className="header-title">
+          <PinIcon />
+          {t("locations")}
         </div>
         <button
-          className={`icon-btn ${isTestingBatch ? "spinning" : ""}`}
-          title="Test ping for all locations"
+          type="button"
+          className={`square-btn amber ${isTestingBatch ? "spinning" : ""}`}
+          title={t("testPing")}
           disabled={isTestingBatch || allLocations.length === 0}
           onClick={() => testAllPings()}
-          style={{
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            fontSize: "18px",
-            color: "#3b82f6",
-          }}
         >
-          ⚡
+          <BoltIcon />
         </button>
       </div>
 
-      {/* ── تب‌های سه‌گانه ── */}
-      <div
-        style={{
-          display: "flex",
-          backgroundColor: "rgba(255, 255, 255, 0.05)",
-          borderRadius: "20px",
-          padding: "4px",
-          margin: "10px 0",
-        }}
-      >
+      {/* تب‌های سه‌گانه */}
+      <div className="tabs-bar">
         {[
-          { id: LOCATION_TABS.LOCATIONS, label: t("locations") || "لوکیشن‌ها" },
-          {
-            id: LOCATION_TABS.FAVORITE,
-            label: t("favorite") || "علاقه‌مندی‌ها",
-          },
-          { id: LOCATION_TABS.RECENT, label: t("recent") || "اخیر" },
+          { id: LOCATION_TABS.LOCATIONS, label: t("locations") },
+          { id: LOCATION_TABS.FAVORITE, label: t("favorite") },
+          { id: LOCATION_TABS.RECENT, label: t("recent") },
         ].map((tab) => (
           <button
             key={tab.id}
+            type="button"
+            className={`tab-btn ${activeTab === tab.id ? "active" : ""}`}
             onClick={() => setActiveTab(tab.id)}
-            style={{
-              flex: 1,
-              padding: "8px 0",
-              borderRadius: "16px",
-              border: "none",
-              cursor: "pointer",
-              backgroundColor:
-                activeTab === tab.id
-                  ? "rgba(255, 255, 255, 0.15)"
-                  : "transparent",
-              color: activeTab === tab.id ? "#fff" : "#9aa0a6",
-              fontWeight: activeTab === tab.id ? "bold" : "normal",
-              fontSize: "13px",
-            }}
           >
             {tab.label}
           </button>
         ))}
       </div>
 
-      {/* ── باکس جستجو (تنها در تب لوکیشن‌ها) ── */}
+      {/* باکس جستجو (تنها در تب لوکیشن‌ها) */}
       {activeTab === LOCATION_TABS.LOCATIONS && (
-        <div className="input-group" style={{ marginBottom: 10 }}>
+        <div className="search-wrap">
+          <span className="search-icon">
+            <SearchIcon />
+          </span>
           <input
             type="text"
             className="search-input"
-            style={{ marginBottom: 0, width: "100%" }}
-            placeholder={t("searchPlaceholder") || "جستجو..."}
+            placeholder={t("searchPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
       )}
 
-      {/* ── محتوای اصلی تب‌ها ── */}
-      <div className="scroll-list" style={{ overflowY: "auto", flex: 1 }}>
+      <div className="scroll-list">
         {loading && <div className="empty-msg">Loading locations...</div>}
 
         {!loading && loadError && (
-          <div className="empty-msg" style={{ color: "#ef4444" }}>
+          <div className="empty-msg error">
             Failed to load locations. <br /> Is the backend running?
           </div>
         )}
 
         {!loading && !loadError && (
           <>
-            {/* ── تب اول: لوکیشن‌ها ── */}
+            {/* تب اول: لوکیشن‌ها */}
             {activeTab === LOCATION_TABS.LOCATIONS && (
               <>
-                {/* کارت سرور بهینه (Optimal) */}
-                <div
-                  className="card-box"
-                  style={{
-                    marginTop: 0,
-                    marginBottom: 10,
-                    cursor: "pointer",
-                    border:
-                      optimal && selectedLocId === optimal.loc.id
-                        ? "1px solid #3b82f6"
-                        : undefined,
-                  }}
+                <button
+                  type="button"
+                  className="optimal-card"
                   onClick={handleOptimalSelect}
                 >
-                  <div
-                    className="card-row"
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <div
-                      className="card-info"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "10px",
-                      }}
-                    >
-                      <div style={{ fontSize: 20 }}>⚡</div>
-                      <div>
-                        <div
-                          className="location-name"
-                          style={{ fontWeight: "bold", fontSize: "14px" }}
-                        >
-                          {t("optimalLocation") || "بهترین لوکیشن"}
-                          {optimal &&
-                            selectedLocId === optimal.loc.id &&
-                            renderActiveBadge()}
-                        </div>
-                        <div
-                          className="sub-text"
-                          style={{ fontSize: "11px", color: "#9aa0a6" }}
-                        >
-                          {optimal
-                            ? `${optimal.country.country_name || optimal.country.countryName} — ${optimal.loc.city} (${optimal.loc.ping} ms)`
-                            : t("fastestServer") || "اتصال به سریع‌ترین سرور"}
-                        </div>
-                      </div>
-                    </div>
-                    <div style={{ color: "#9aa0a6" }}>❯</div>
-                  </div>
-                </div>
+                  <span className="card-info">
+                    <span className="optimal-icon">
+                      <BoltIcon />
+                    </span>
+                    <span>
+                      <span className="location-name" style={{ display: "block" }}>
+                        {t("optimalLocation")}
+                        {optimal && selectedLocId === optimal.loc.id && renderActiveBadge()}
+                      </span>
+                      <span className="sub-text" style={{ display: "block" }}>
+                        {optimal
+                          ? `${optimal.country.country_name || optimal.country.countryName} — ${optimal.loc.city}`
+                          : t("fastestServer")}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="optimal-right">
+                    {optimal && (
+                      <PingBadge ms={optimal.loc.ping} unreachable={false} />
+                    )}
+                    <span className="chev-icon chev">
+                      <ChevronRightIcon />
+                    </span>
+                  </span>
+                </button>
 
-                {/* لیست کشورها و آکاردئون سرورها */}
-                {filteredGroups.length === 0 && (
-                  <div className="empty-msg">
-                    {t("noResults") || "نتیجه‌ای یافت نشد"}
-                  </div>
-                )}
+                {filteredGroups.length === 0 &&
+                  renderEmpty("noResults")}
 
                 {filteredGroups.map((country) => {
                   const countryCode =
@@ -548,56 +453,43 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
                   const hasActiveServer = (country.locations || []).some(
                     (l) => l.id === selectedLocId,
                   );
+                  const pings = (country.locations || [])
+                    .map((l) => l.ping)
+                    .filter((p) => p != null);
+                  const bestPing = pings.length ? Math.min(...pings) : null;
+                  const count = country.locations?.length || 0;
 
                   return (
                     <div
                       key={countryCode}
                       className={`country-group ${isOpen ? "open" : ""}`}
-                      style={{ marginBottom: "8px" }}
                     >
                       <div
                         className="country-header"
                         onClick={() =>
                           setOpenCountry(isOpen ? null : countryCode)
                         }
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "10px 14px",
-                          cursor: "pointer",
-                          backgroundColor: "rgba(255, 255, 255, 0.03)",
-                          borderRadius: "12px",
-                        }}
                       >
-                        <div
-                          className="card-info"
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "10px",
-                          }}
-                        >
+                        <div className="card-info">
                           <Flag countryCode={countryCode} />
                           <div>
-                            <div
-                              className="location-name"
-                              style={{ fontWeight: "600", fontSize: "14px" }}
-                            >
+                            <div className="location-name">
                               {countryName}
-                              {hasActiveServer &&
-                                !isOpen &&
-                                renderActiveBadge()}
+                              {hasActiveServer && renderActiveBadge()}
                             </div>
-                            <div
-                              className="sub-text"
-                              style={{ fontSize: "11px", color: "#9aa0a6" }}
-                            >
-          {(country.locations?.length || 0).toFixed(0)} {t("locationsCount")}
+                            <div className="sub-text">
+                              {count} {count === 1 ? t("location") : t("locations")}
                             </div>
                           </div>
                         </div>
-                        <div className="arrow-icon">{isOpen ? "▲" : "▼"}</div>
+                        <div className="country-right">
+                          {bestPing != null && (
+                            <PingBadge ms={bestPing} unreachable={false} />
+                          )}
+                          <span className="arrow-icon">
+                            <ChevronDownIcon />
+                          </span>
+                        </div>
                       </div>
 
                       {isOpen && (
@@ -613,30 +505,29 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
               </>
             )}
 
-            {/* ── تب دوم: علاقه‌مندی‌ها (Favorite) ── */}
+            {/* تب دوم: علاقه‌مندی‌ها */}
             {activeTab === LOCATION_TABS.FAVORITE && (
               <>
                 {favoriteItems.length === 0 ? (
-                  <div className="empty-msg">
-                    {t("noFavorites") || "هیچ لوکیشن علاقه‌مندی وجود ندارد"}
-                  </div>
+                  renderEmpty("noFavorites")
                 ) : (
-                  favoriteItems.map(({ country, loc }) =>
-                    renderLocationTile(country, loc),
-                  )
+                  <div className="country-group">
+                    {favoriteItems.map(({ country, loc }) =>
+                      renderLocationTile(country, loc),
+                    )}
+                  </div>
                 )}
               </>
             )}
 
-            {/* ── تب سوم: اخیرها (Recent) ── */}
+            {/* تب سوم: اخیرها */}
             {activeTab === LOCATION_TABS.RECENT && (
               <>
                 {recents.length === 0 ? (
-                  <div className="empty-msg">
-                    {t("noRecents") || "تاریخچه‌ای یافت نشد"}
-                  </div>
+                  renderEmpty("noRecents")
                 ) : (
-                  recents.map((r) => {
+                  <div className="country-group">
+                  {recents.map((r) => {
                     let matchedCountry = null;
                     let matchedLoc = null;
 
@@ -665,7 +556,8 @@ export default function LocationsScreen({ vpn, onBack, showToast }) {
                     }
 
                     return renderLocationTile(matchedCountry, matchedLoc);
-                  })
+                  })}
+                  </div>
                 )}
               </>
             )}

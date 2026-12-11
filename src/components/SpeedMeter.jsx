@@ -60,16 +60,24 @@ export default function SpeedMeter({ active }) {
   if (!active) return null;
 
   return (
-    <div className="speed-meter">
-      <div className="speed-item download">
-        <DownloadArrow />
-        <span>{t("download")}</span>
-        <span className="speed-value">{formatSpeed(down)}</span>
+    <div className="speed-row">
+      <div className="speed-card down">
+        <span className="speed-icon">
+          <DownloadArrow />
+        </span>
+        <span>
+          <span className="speed-label">{t("download")}</span>
+          <span className="speed-value" style={{ display: "block" }}>{formatSpeed(down)}</span>
+        </span>
       </div>
-      <div className="speed-item upload">
-        <UploadArrow />
-        <span>{t("upload")}</span>
-        <span className="speed-value">{formatSpeed(up)}</span>
+      <div className="speed-card up">
+        <span className="speed-icon">
+          <UploadArrow />
+        </span>
+        <span>
+          <span className="speed-label">{t("upload")}</span>
+          <span className="speed-value" style={{ display: "block" }}>{formatSpeed(up)}</span>
+        </span>
       </div>
     </div>
   );

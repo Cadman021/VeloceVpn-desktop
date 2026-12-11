@@ -282,6 +282,7 @@ export function useVpnConnection({ showToast }) {
       countryName: meta.country,
       cityName: meta.city,
       countryCode: meta.countryCode,
+      protocolName: meta.protocol || null,
     });
 
     try {
@@ -323,6 +324,11 @@ export function useVpnConnection({ showToast }) {
       country: country.country_name,
       city: loc.city,
       countryCode: country.country_code,
+      ping: typeof loc.ping === "number" && loc.ping > 0 ? loc.ping : undefined,
+      protocol:
+        typeof loc.protocol === "string" && loc.protocol.trim()
+          ? loc.protocol.trim().toLowerCase()
+          : undefined,
     };
 
     setRecents((prev) => {
@@ -344,6 +350,7 @@ export function useVpnConnection({ showToast }) {
       countryName: country.country_name,
       cityName: loc.city,
       countryCode: country.country_code,
+      protocolName: meta.protocol || null,
     });
     showToast(`${country.country_name} — ${loc.city} selected`, "success");
   }, [isConnected, isReconnecting, showToast, switchLocationWhileConnected]);
@@ -378,8 +385,8 @@ export function useVpnConnection({ showToast }) {
     (async () => {
       const stored = await storageGet([
         "bypassDomains", "isConnected", "connectedAt", "selectedConfigId",
-        "countryName", "cityName", "countryCode", "recents", "favorites",
-        "adblockEnabled",
+        "countryName", "cityName", "countryCode", "protocolName",
+        "recents", "favorites", "adblockEnabled",
       ]);
 
       if (stored.bypassDomains) setBypassDomains(stored.bypassDomains);
@@ -398,6 +405,7 @@ export function useVpnConnection({ showToast }) {
           country: stored.countryName,
           city: stored.cityName,
           countryCode: stored.countryCode,
+          protocol: stored.protocolName || undefined,
         });
       }
 
