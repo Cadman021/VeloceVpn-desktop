@@ -12,13 +12,21 @@
  * تائوری آن را در resources نصب کند و register_native_host ثبتش کند.
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const crate = join(root, "src-tauri");
 const out = join(crate, "binaries", "veloce-native-host.exe");
+
+// بیلدِ خودِ bin، build.rs تاوری را هم اجرا می‌کند و آن وجودِ مسیرهای
+// resources (از جمله binaries/veloce-native-host.exe) را چک می‌کند —
+// در checkout تازه‌ی CI این فایل نیست و بیلد قبل از کپی نهایی می‌خوابید
+// («path matching binaries/veloce-native-host.exe not found»). یک placeholder
+// خالی می‌گذاریم؛ بعد از بیلد با باینری واقعی بازنویسی می‌شود.
+mkdirSync(join(crate, "binaries"), { recursive: true });
+if (!existsSync(out)) writeFileSync(out, "");
 
 execFileSync("cargo", ["build", "--release", "--bin", "veloce-native-host"], {
   cwd: crate,
