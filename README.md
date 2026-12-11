@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.fa.md">فارسی</a>
+  <b>English</b> · <a href="README.fa.md">فارسی</a> · <a href="README.fr.md">Français</a> · <a href="README.zh.md">中文</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 A lightweight Windows VPN client built with **Tauri** and **React** that drives the [Xray-core](https://github.com/XTLS/Xray-core) directly from Rust — plus a Chrome/Edge extension that reuses the same UI.
@@ -58,15 +58,13 @@ Both share the same React UI, the same signed static config files and the same X
 
 ## Screenshots
 
-<!-- Drop images in docs/screenshots/ and reference them here, e.g.:
 <p align="center">
-  <img src="docs/screenshots/connected-dark.png" width="260" alt="Connected" />
-  <img src="docs/screenshots/locations.png" width="260" alt="Locations" />
-  <img src="docs/screenshots/settings-light.png" width="260" alt="Settings" />
+  <img src="docs/screenshots/home-dark.png" width="240" alt="Home (dark)" />
+  <img src="docs/screenshots/settings-dark.png" width="240" alt="Settings (dark)" />
+  <img src="docs/screenshots/bypass-dark.png" width="240" alt="Bypass list (dark)" />
+  <img src="docs/screenshots/home-light.png" width="240" alt="Home (light)" />
+  <img src="docs/screenshots/settings-light.png" width="240" alt="Settings (light)" />
 </p>
--->
-
-_No screenshots committed yet._
 
 ---
 

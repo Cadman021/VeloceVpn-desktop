@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>فارسی</b>
+  <a href="README.md">English</a> · <b>فارسی</b> · <a href="README.fr.md">Français</a> · <a href="README.zh.md">中文</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 یک کلاینت سبک VPN برای ویندوز که با **Tauri** و **React** نوشته شده و موتور آن [Xray-core](https://github.com/XTLS/Xray-core) است که مستقیم از Rust اجرا می‌شود — به‌همراه یک افزونه‌ی کروم/اج که دقیقاً از همان رابط کاربری استفاده می‌کند.
@@ -60,15 +60,13 @@
 
 ## اسکرین‌شات‌ها
 
-<!-- تصاویر را در docs/screenshots/ بگذار و اینجا ارجاع بده، مثلاً:
 <p align="center">
-  <img src="docs/screenshots/connected-dark.png" width="260" alt="متصل" />
-  <img src="docs/screenshots/locations.png" width="260" alt="لوکیشن‌ها" />
-  <img src="docs/screenshots/settings-light.png" width="260" alt="تنظیمات" />
+  <img src="docs/screenshots/home-dark.png" width="240" alt="صفحه اصلی (تیره)" />
+  <img src="docs/screenshots/settings-dark.png" width="240" alt="تنظیمات (تیره)" />
+  <img src="docs/screenshots/bypass-dark.png" width="240" alt="لیست استثنا (تیره)" />
+  <img src="docs/screenshots/home-light.png" width="240" alt="صفحه اصلی (روشن)" />
+  <img src="docs/screenshots/settings-light.png" width="240" alt="تنظیمات (روشن)" />
 </p>
--->
-
-_هنوز اسکرین‌شاتی افزوده نشده است._
 
 ---
 
