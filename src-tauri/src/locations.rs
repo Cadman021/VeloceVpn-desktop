@@ -97,6 +97,7 @@ fn map_candidates_value(parsed: &serde_json::Value) -> Result<serde_json::Value,
         }
         let config = item.get("config").and_then(|v| v.as_str()).unwrap_or("");
         let (address, port) = parse_uri_host_port(config);
+        let protocol = uri_scheme(config);
 
         let country_code = item
             .get("country_code")
@@ -128,6 +129,9 @@ fn map_candidates_value(parsed: &serde_json::Value) -> Result<serde_json::Value,
         let location = serde_json::json!({
             "id": id,
             "city": display_city,
+            // پروتکل فقط اسکیم URI است (vless/vmess/trojan/ss) — برای
+            // نمایش در UI؛ هیچ بخش محرمانه‌ای از کانفیگ لو نمی‌رود.
+            "protocol": protocol,
             "transport": item.get("transport").cloned().unwrap_or(serde_json::Value::Null),
             // address/port فقط برای پینگ و نمایش‌اند؛ اتصال همیشه از
             // کانفیگ امضاشده می‌آید.
@@ -174,6 +178,18 @@ pub fn is_valid_config_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+}
+
+/// اسکیم URI کانفیگ (نوع پروتکل برای نمایش در UI) — فقط خودِ اسکیم
+/// برگردانده می‌شود، نه هیچ بخش دیگری از URI.
+fn uri_scheme(uri: &str) -> Option<String> {
+    let (scheme, _) = uri.split_once("://")?;
+    let scheme = scheme.trim().to_lowercase();
+    let valid = !scheme.is_empty()
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.');
+    valid.then_some(scheme)
 }
 
 /// host:port از URI کانفیگ — فقط برای پینگ/نمایش. پارسرهای کامل در
@@ -309,7 +325,24 @@ mod tests {
         assert_eq!(locs.len(), 2);
         assert_eq!(locs[0]["address"], "edge1.example.net");
         assert_eq!(locs[0]["port"], 443);
+        assert_eq!(locs[0]["protocol"], "vless");
         assert_eq!(countries[0]["country_name"], "Germany");
+    }
+
+    #[test]
+    fn protocol_comes_from_uri_scheme() {
+        let bytes = candidates_bytes(json!([
+            { "id": "a1", "config": "vmess://e30=", "country": "X", "country_code": "xx", "city": "A" },
+            { "id": "a2", "config": "trojan://p@b.example:443", "country": "X", "country_code": "xx", "city": "B" },
+            { "id": "a3", "config": "ss://c.example:8388", "country": "X", "country_code": "xx", "city": "C" },
+            { "id": "a4", "config": "no-scheme", "country": "X", "country_code": "xx", "city": "D" }
+        ]));
+        let payload = map_candidates(&bytes).unwrap();
+        let locs = payload["countries"][0]["locations"].as_array().unwrap();
+        assert_eq!(locs[0]["protocol"], "vmess");
+        assert_eq!(locs[1]["protocol"], "trojan");
+        assert_eq!(locs[2]["protocol"], "ss");
+        assert_eq!(locs[3]["protocol"], serde_json::Value::Null);
     }
 
     #[test]
