@@ -241,6 +241,11 @@ fn take_startup_repair(state: tauri::State<StartupProxyRepair>) -> bool {
 
 #[tauri::command]
 fn register_native_host(app_handle: tauri::AppHandle, extension_id: String) -> Result<(), String> {
+    // ثبت native messaging در رجیستری ویندوز است؛ روی پلتفرم‌های دیگر
+    // این تابع خطای واضح «پشتیبانی نمی‌شود» می‌دهد (بیلد لینوکس CI دقیقاً
+    // سر همین useهای بدون گاردِ winreg می‌خوابید).
+    #[cfg(target_os = "windows")]
+    {
     use winreg::enums::*;
     use winreg::RegKey;
     use std::fs;
@@ -303,6 +308,13 @@ fn register_native_host(app_handle: tauri::AppHandle, extension_id: String) -> R
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = &app_handle;
+        let _ = &extension_id;
+        Err("native host registration is only supported on Windows".to_string())
+    }
 }
 #[tauri::command]
 fn set_tray_connected(app_handle: tauri::AppHandle, connected: bool) {
