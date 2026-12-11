@@ -3,11 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] - 2026-12-06
+## [1.1.0] - 2026-12-11
 
 The desktop becomes a **static, signed client**: the Python sidecar is gone
 entirely, and the desktop now runs the same trust model as the Android client
-(static config files + Ed25519 verification + hardened configs).
+(static config files + Ed25519 verification + hardened configs). This release
+also ships a complete UI redesign in dark and light, and the home screen now
+shows the selected server's real protocol (VLESS, VMess, …) instead of a
+placeholder label.
 
 ### Added
 
@@ -20,6 +23,8 @@ entirely, and the desktop now runs the same trust model as the Android client
 - Orphan-proxy repair: if a previous crash (or `kill -9`) left the Windows system proxy enabled but pointing at a dead port, the next launch clears it and shows a one-time warning.
 - Unit tests and a release gate: `npm test` (vitest), `npm run lint` (eslint), and `cargo test` run in CI; the i18n dictionaries are checked for key parity across all five languages.
 - The extension's native host is now **built from this repository's source** (`src-tauri/src/bin/veloce-native-host.rs`) and shares the same Rust core as the desktop app.
+- **The selected server's real protocol is shown on the home screen** (e.g. `VLESS · 00:14`) instead of a hardcoded label. The Rust locations mapping exposes only the config URI scheme as `protocol` (vless/vmess/trojan/ss — no credential material ever reaches the UI), the extension's native host provides it through the same core, and the choice persists across restarts. Servers whose scheme is unknown fall back to the previous placeholder label.
+- **Documentation in five languages.** French, Chinese and Russian READMEs join the English and Persian ones, and every README now carries screenshots of the redesigned UI.
 
 ### Removed
 
@@ -32,6 +37,7 @@ entirely, and the desktop now runs the same trust model as the Android client
 - A strict CSP is now enforced in the desktop window (previously `null`).
 - Error states are actionable: config-not-found navigates back to the location list, signature failures state that a config was rejected for safety, and network failures distinguish the fetch origin.
 - CI/CD: the `prepare` step now fetches only the Xray runtime (`VELOCE_XRAY_ARTIFACT`; the old `VELOCE_SIDECAR_ARTIFACT` variable still works), and the native host is built from source during `build:desktop`.
+- **Full UI/UX redesign (Veloce Carbon).** New design-token palettes for dark (carbon graphite `#121315`, coral `#FF516A`, mint `#64DCA0`) and light, with Outfit/Geist/Geist Mono bundled locally so no web fonts are requested under CSP. The home screen is rebuilt around a status headline ("Your traffic is exposed" / "Tunnel encrypted"), a pill power button, Down/Up speed cards, and AdBlock/Bypass mini-cards with a live rule count; Locations gets segmented tabs, an icon search field, an optimal-server card, per-country lowest-ping hints and an Active badge; Settings is grouped into Protection & Startup / Appearance & Language / About with icon theme pills; Bypass gets a Split Tunneling card and an empty-state panel. The window keeps its width and grows taller (620 → 720 px). Existing themes, language, favorites, recents and bypass domains are preserved across the upgrade; the only removed Settings row is the dead Terms of Service link, which pointed nowhere.
 
 ### Security
 
@@ -47,6 +53,7 @@ entirely, and the desktop now runs the same trust model as the Android client
 - **Raw i18n keys leaked into the UI.** `t()` returns the key itself when a string is missing, so `t("active") || "فعال"` rendered the literal `active`. Added `active`, `timeout`, `testPing`, `pingUpdated`, `favorite`, `noFavorites`, `noRecents`, and `locationsCount` to all five dictionaries and used `locationsCount` instead of the hardcoded `Location(s)`.
 - **Country flags were blocked by the CSP.** `img-src` did not allow `https://flagcdn.com`, so every flag fell back to the placeholder. Added the origin to `img-src`.
 - **`SettingsScreen` called `get_autostart_state` in the extension**, where no Tauri command exists; it is now guarded by `isTauri()`.
+- **Country flags flipped to the two-letter code badge after a few seconds** (e.g. the active country showed "AT" instead of Austria's flag). The old 4-second give-up timer permanently replaced a still-loading flag — easily exceeded when flagcdn answered slowly or many flags queued up — and `loading="lazy"` started that timer before below-fold flags had even begun loading. Flags now verify `complete`/`naturalWidth` at timeout (covering cache-load races), retry once with a cache-busting URL before falling back, allow 6 s per attempt, and load eagerly; a successfully loaded flag is never replaced.
 
 ### Known limitations
 
