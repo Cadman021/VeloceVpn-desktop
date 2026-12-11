@@ -110,10 +110,25 @@ if (url) {
     fail("download failed — check VELOCE_XRAY_ARTIFACT");
   }
 
-  try {
-    execFileSync("unzip", ["-o", "-q", archive, "-d", tmp], { stdio: "inherit" });
-  } catch {
-    fail("artifact is not a zip — upload the xray runtime as a zip archive");
+  // استخراج کراس‌پلتفرم: روی ویندوز `unzip` در PATH نیست (خطای گمراه‌کننده‌ی
+  // «not a zip»)، ولی bsdtar به‌صورت tar.exe در System32 هست و zip را هم
+  // باز می‌کند؛ روی لینوکس/مک tar استاندارد همان کار را می‌کند.
+  const extractAttempts = [
+    ["tar", ["-xf", archive, "-C", tmp]],
+    ["unzip", ["-o", "-q", archive, "-d", tmp]],
+  ];
+  let extracted = false;
+  for (const [cmd, args] of extractAttempts) {
+    try {
+      execFileSync(cmd, args, { stdio: "inherit" });
+      extracted = true;
+      break;
+    } catch {
+      // ابزار بعدی را امتحان کن
+    }
+  }
+  if (!extracted) {
+    fail("artifact is not a readable zip — upload the xray runtime as a zip archive containing xray.exe");
   }
   collectFrom(tmp, "downloaded");
 } else if (localDir) {

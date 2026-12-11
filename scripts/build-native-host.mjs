@@ -25,7 +25,11 @@ execFileSync("cargo", ["build", "--release", "--bin", "veloce-native-host"], {
   stdio: "inherit",
 });
 
-const built = join(crate, "target", "release", "veloce-native-host.exe");
+// خروجی cargo روی ویندوز .exe دارد، روی لینوکس/مک نه — job لینوکس CI
+// دقیقاً سر همین پسوند می‌خوابید. مقصد کپی (همان .exe در binaries/) ثابت
+// می‌ماند چون tauri.conf.json در resources همان مسیر را نام برده.
+const exeSuffix = process.platform === "win32" ? ".exe" : "";
+const built = join(crate, "target", "release", `veloce-native-host${exeSuffix}`);
 if (!existsSync(built)) {
   console.error(`❌ build output missing: ${built}`);
   process.exit(1);

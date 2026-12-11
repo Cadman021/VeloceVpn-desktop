@@ -45,10 +45,13 @@ jobs:
       # native host از سورس همین مخزن ساخته می‌شود (build:desktop).
       # اگر متغیر تنظیم نشده باشد، با هشدار رد می‌شود و نصب‌کننده بدون
       # تونل ساخته می‌شود؛ مشکلات هرگز پنهان نمی‌مانند.
+      # عمداً fallback به VELOCE_SIDECAR_ARTIFACT نداریم: آن متغیرِ قدیمی به
+      # زیپ sidecar پایتونِ 1.0.0 اشاره می‌کند و دانلودش فقط استخراج را
+      # خراب می‌کرد (اولین انتشار 1.1.0 دقیقاً با همین fallback خوابید).
       - name: Prepare xray runtime
         shell: pwsh
         env:
-          VELOCE_XRAY_ARTIFACT: ${{ vars.VELOCE_XRAY_ARTIFACT || vars.VELOCE_SIDECAR_ARTIFACT }}
+          VELOCE_XRAY_ARTIFACT: ${{ vars.VELOCE_XRAY_ARTIFACT }}
         run: |
           if (-not $env:VELOCE_XRAY_ARTIFACT) {
             Write-Output "::warning::VELOCE_XRAY_ARTIFACT is not set — installer will build but cannot connect"
