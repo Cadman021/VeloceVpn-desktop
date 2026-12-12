@@ -1,0 +1,38 @@
+# به‌روزرسانی خودکار وابستگی‌ها: npm (ریشه)، cargo (src-tauri) و
+# اکشن‌های GitHub. PRهای minor/patch در npm گروهی می‌شوند تا صف PRها
+# به‌ازای هر پکیج پر نشود؛ majorها تکی می‌مانند تا دستی بررسی شوند.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+        applies-to: "version-updates"
+
+  - package-ecosystem: "cargo"
+    directory: "/src-tauri"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
