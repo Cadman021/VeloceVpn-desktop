@@ -23,7 +23,7 @@ base64 = "0.22"
 
 # فقط ویندوز فعلاً پیاده‌سازی شده (macOS/Linux با networksetup/nmcli بعداً اضافه میشه)
 [target.'cfg(windows)'.dependencies]
-winreg = "0.52"
+winreg = "0.56"
 winapi = { version = "0.3", features = ["wininet", "synchapi", "winuser", "errhandlingapi", "handleapi", "winerror", "minwindef", "windef", "winnt"] }
 
 [features]
