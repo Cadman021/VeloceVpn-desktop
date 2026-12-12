@@ -12,6 +12,11 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    # پروژه روی Tauri v1 است؛ API نسخهٔ 2 فقط با مهاجرت کامل به Tauri 2
+    # معنا دارد و PR آن جداگانه و دستی بررسی می‌شود، نه هفتگی.
+    ignore:
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["major"]
     groups:
       minor-and-patch:
         patterns: ["*"]
@@ -27,6 +32,12 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    # همان قید npm: tauri/tauri-build روی خط 1.x می‌مانند تا مهاجرت به Tauri 2.
+    ignore:
+      - dependency-name: "tauri"
+        update-types: ["major"]
+      - dependency-name: "tauri-build"
+        update-types: ["major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
