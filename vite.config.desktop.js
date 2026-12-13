@@ -44,7 +44,10 @@ export default defineConfig({
   },
   envPrefix: ["VITE_", "TAURI_"],
   build: {
-    target: process.env.TAURI_PLATFORM === "windows" ? "chrome105" : "safari13",
+    // Vite 8 (Rolldown) + esbuild ترانسپایلِ safari13 را پشتیبانی نمی‌کنند؛
+    // اپ روی WebView2 (کرومیوم) است و fallback غیر ویندوز هم WKWebView مدرن
+    // می‌گیرد، پس es2022 کافی است.
+    target: process.env.TAURI_PLATFORM === "windows" ? "chrome105" : "es2022",
     minify: !process.env.TAURI_DEBUG ? "esbuild" : false,
     sourcemap: !!process.env.TAURI_DEBUG,
   },
