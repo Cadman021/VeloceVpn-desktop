@@ -26,7 +26,7 @@
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource/geist-mono": "^5.3.1",
     "@fontsource/geist-sans": "^5.3.1",
-    "@tauri-apps/cli": "^1.6.0",
+    "@tauri-apps/cli": "^2.13.0",
     "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
