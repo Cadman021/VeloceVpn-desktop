@@ -19,7 +19,7 @@ serde_json = "1"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 sha2 = "0.11"
 ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
-base64 = "0.22"
+base64 = "0.23"
 
 # فقط ویندوز فعلاً پیاده‌سازی شده (macOS/Linux با networksetup/nmcli بعداً اضافه میشه)
 [target.'cfg(windows)'.dependencies]
