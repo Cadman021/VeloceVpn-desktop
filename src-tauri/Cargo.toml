@@ -8,7 +8,7 @@ edition = "2021"
 default-run = "veloce-vpn"
 
 [build-dependencies]
-tauri-build = { version = "1", features = [] }
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "1", features = [ "devtools", "window-close", "window-show", "window-minimize", "window-hide", "system-tray", "icon-ico", "icon-png", "shell-open" ] }
